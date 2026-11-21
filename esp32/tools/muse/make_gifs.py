@@ -33,7 +33,7 @@ FRAME_MS = 40
 
 
 def renderer_source(default=False):
-    """The muse_pixel.c the firmware build picks: yours if it exists."""
+    """The default or custom source; use --src for the selected hamster."""
     return DEFAULT_SRC if default or not os.path.exists(CUSTOM_SRC) else CUSTOM_SRC
 
 

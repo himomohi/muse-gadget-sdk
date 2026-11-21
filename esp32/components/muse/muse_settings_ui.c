@@ -41,6 +41,7 @@
 #include "muse_lang.h"
 #include "muse_keypad.h"
 #include "muse_link.h"
+#include "muse_locale_ui.h"
 #include "muse_settings.h"
 #if CONFIG_MUSE_AVATAR_SYNC
 #include "muse_avatar.h"
@@ -52,11 +53,21 @@
 #include "muse_wakeword_glue.h"
 #include "muse_wifi.h"
 #include "network_proxy.h"
+#if CONFIG_MUSE_DESK_TOOLS
+#include "muse_desk_tools.h"
+#endif
 #if CONFIG_MUSE_APP_VIEW
 #include "muse_app_view.h"
 #endif
 #if CONFIG_MUSE_VIDEO
 #include "muse_video.h"
+#endif
+
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+#ifdef snprintf
+#undef snprintf
+#endif
+#define snprintf muse_locale_snprintf
 #endif
 
 /* Keep content in a column that stays inside a round panel (and fits a 368 px one). */
@@ -104,6 +115,13 @@ static lv_obj_t *s_home, *s_wifi, *s_hatch, *s_ble, *s_sound, *s_sleep, *s_batte
 #if CONFIG_MUSE_AVATAR_SYNC
 static lv_obj_t *s_avatar, *s_avatar_source, *s_avatar_status, *s_home_avatar, *s_avatar_refresh;
 #endif
+#if CONFIG_MUSE_DESK_TOOLS
+static lv_obj_t *s_tools, *s_clock_value, *s_timer_value, *s_tool_battery, *s_tool_wifi, *s_tool_signal;
+static lv_obj_t *s_timer_stop;
+static lv_obj_t *s_timer_presets[4];
+static bool s_clock_invalid;
+#endif
+static const char *const WIFI_VALUES[] = { "Off", "Not set", "Joining", "", "Failed", "Not nearby" };
 
 /*
  * Only home is kept. A sub-page is built when it opens and deleted on the way
@@ -172,16 +190,17 @@ static lv_obj_t *s_text_back;
 
 /* ---------- building blocks ---------- */
 
-/* Screen text in Brazilian Portuguese (muse_lang.c); the other languages
- * keep these pages in English. */
-#if CONFIG_MUSE_UI_LANG_PT_BR
+/* 화면 문구만 번역하고 네트워크 이름 등 사용자가 입력한 값은 보존한다. */
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+#define T(en) muse_tr(en)
+#elif CONFIG_MUSE_UI_LANG_PT_BR
 #define T(en) muse_lang_menu(en)
 #else
 #define T(en) (en)
 #endif
 
 /* Network and phone names can have characters the fonts lack (muse_text.h). */
-#define SHOWN_MAX 96
+#define SHOWN_MAX 256
 
 static bool wide_layout(void)
 {
@@ -241,28 +260,39 @@ static int stacked_text_w(void)
     return (s_tiny ? TINY_LIST_W : muse_board->width - 16) - 20;
 }
 
-static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text)
+static const char *showable(const char *text, char *buf, size_t size)
+{
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    if (muse_text_has_cjk(text)) return text;
+#endif
+    return muse_lang_showable(text) ? text : muse_text_showable(text, buf, size);
+}
+
+static lv_obj_t *label_raw(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text)
 {
     char shown[SHOWN_MAX];
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, settings_font(font), 0);
     muse_theme_set_style_text_color(l, lv_color_hex(color), 0);
-    text = T(text);
-    lv_label_set_text(l, muse_lang_showable(text) ? text : muse_text_showable(text, shown, sizeof(shown)));
+    lv_label_set_text(l, showable(text, shown, sizeof(shown)));
     return l;
 }
 
-static void set_text(lv_obj_t *l, const char *text)
+static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text)
+{
+    return label_raw(parent, font, color, T(text));
+}
+
+static void set_raw_text(lv_obj_t *l, const char *text)
 {
     char shown[SHOWN_MAX];
-    text = T(text);
-    if (!muse_lang_showable(text)) {
-        text = muse_text_showable(text, shown, sizeof(shown));
-    }
+    text = showable(text, shown, sizeof(shown));
     if (strcmp(lv_label_get_text(l), text) != 0) {
         lv_label_set_text(l, text);
     }
 }
+
+static void set_text(lv_obj_t *l, const char *text) { set_raw_text(l, T(text)); }
 
 static lv_obj_t *note(lv_obj_t *list, const char *text)
 {
@@ -317,6 +347,9 @@ static lv_obj_t *back_button(lv_obj_t *p)
     lv_obj_add_event_cb(b, on_back, LV_EVENT_CLICKED, NULL);
     lv_obj_t *arrow = label(b, wide_layout() ? &lv_font_montserrat_28 : &lv_font_montserrat_20,
                             COLOR_ACCENT, LV_SYMBOL_LEFT);
+    /* This icon needs no translation; keep its original height inside the
+     * tiny round panel's safe chord. */
+    lv_obj_set_style_text_font(arrow, wide_layout() ? &lv_font_montserrat_28 : &lv_font_montserrat_20, 0);
     lv_obj_center(arrow);
     return b;
 }
@@ -396,9 +429,10 @@ static lv_obj_t *card(lv_obj_t *list, bool clickable)
 
 /* Tappable row: icon, text, right-aligned value. */
 /* Without cb, the row only shows its value. */
-static lv_obj_t *row(lv_obj_t *list, const char *icon, const char *text, lv_obj_t **value_out,
-                     lv_event_cb_t cb, void *user)
+static lv_obj_t *row_impl(lv_obj_t *list, const char *icon, const char *text, lv_obj_t **value_out,
+                          lv_event_cb_t cb, void *user, bool translate)
 {
+    if (translate) text = T(text);
     lv_obj_t *c = card(list, cb != NULL);
     if (stacked_rows()) {
         /* Explicit bounded lines: a changing value must never squeeze the name. */
@@ -410,7 +444,7 @@ static lv_obj_t *row(lv_obj_t *list, const char *icon, const char *text, lv_obj_
             lv_obj_t *i = label(c, &lv_font_montserrat_20, COLOR_ACCENT, icon);
             lv_obj_align(i, LV_ALIGN_LEFT_MID, 0, 0);
         }
-        lv_obj_t *t = label(c, &lv_font_montserrat_16, COLOR_TEXT, text);
+        lv_obj_t *t = label_raw(c, &lv_font_montserrat_16, COLOR_TEXT, text);
         single_line(t, text_w);
         lv_obj_align(t, LV_ALIGN_LEFT_MID, inset, value_out ? -11 : 0);
         if (value_out) {
@@ -425,19 +459,32 @@ static lv_obj_t *row(lv_obj_t *list, const char *icon, const char *text, lv_obj_
     if (icon) {
         label(c, &lv_font_montserrat_20, COLOR_ACCENT, icon);
     }
-    lv_obj_t *t = label(c, &lv_font_montserrat_20, COLOR_TEXT, text);
+    lv_obj_t *t = label_raw(c, &lv_font_montserrat_20, COLOR_TEXT, text);
     lv_obj_set_flex_grow(t, 1);
     lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    lv_obj_set_height(t, lv_font_get_line_height(lv_obj_get_style_text_font(t, 0)));
+#endif
     if (value_out) {
         lv_obj_t *v = label(c, &lv_font_montserrat_16, COLOR_DIM, "");
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+        single_line(v, 130);
+#else
         lv_obj_set_style_max_width(v, 130, 0);
         lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_DOTS);
+#endif
         *value_out = v;
     }
     if (cb) {
         lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, user);
     }
     return c;
+}
+
+static lv_obj_t *row(lv_obj_t *list, const char *icon, const char *text, lv_obj_t **value_out,
+                     lv_event_cb_t cb, void *user)
+{
+    return row_impl(list, icon, text, value_out, cb, user, true);
 }
 
 static lv_obj_t *switch_row(lv_obj_t *list, const char *text, bool on, lv_event_cb_t cb)
@@ -553,12 +600,16 @@ static lv_obj_t *info_row(lv_obj_t *list, const char *text)
 
 static void drop(lv_obj_t *p)
 {
-    lv_obj_t **const pages[] = { &s_wifi, &s_hatch, &s_ble, &s_sound, &s_sleep, &s_battery, &s_power, &s_text, &s_proxy,
+    lv_obj_t **const pages[] = {
+        &s_wifi, &s_hatch, &s_ble, &s_sound, &s_sleep, &s_battery, &s_power, &s_text, &s_proxy,
 #if CONFIG_MUSE_UI_THEME
         &s_appearance,
 #endif
 #if CONFIG_MUSE_AVATAR_SYNC
         &s_avatar,
+#endif
+#if CONFIG_MUSE_DESK_TOOLS
+        &s_tools,
 #endif
     };
     for (size_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++) {
@@ -845,7 +896,7 @@ static void open_text(const char *title, const char *initial, bool password, int
     if (!s_text) {
         build_text_page(s_tile);
     }
-    set_text(s_text_title, title);
+    set_raw_text(s_text_title, title);
     lv_textarea_set_max_length(s_text_ta, max_len);
     lv_textarea_set_password_mode(s_text_ta, password);
     lv_textarea_set_text(s_text_ta, initial ? initial : "");
@@ -913,7 +964,7 @@ static void on_other_ssid(const char *ssid)
 static void on_wifi_other(lv_event_t *e)
 {
     (void)e;
-    open_text("Other network", "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, s_wifi);
+    open_text(T("Other network"), "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, s_wifi);
 }
 
 /* Two taps within a few seconds forget a saved network. */
@@ -965,10 +1016,10 @@ static void on_proxy_field(lv_event_t *e) {
     int field = (int)(intptr_t)lv_event_get_user_data(e);
     char port[6];
     snprintf(port, sizeof(port), "%u", s_proxy_edit.port);
-    if (field == 0) open_text("Proxy server", s_proxy_edit.host, false, NETWORK_PROXY_HOST_MAX, "Host name or IP", proxy_host_done, s_proxy);
-    if (field == 1) open_text("Proxy port", port, false, 5, "1-65535", proxy_port_done, s_proxy);
-    if (field == 2) open_text("Proxy username", s_proxy_edit.username, false, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_user_done, s_proxy);
-    if (field == 3) open_text("Proxy password", s_proxy_edit.password, true, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_pass_done, s_proxy);
+    if (field == 0) open_text(T("Proxy server"), s_proxy_edit.host, false, NETWORK_PROXY_HOST_MAX, "Host name or IP", proxy_host_done, s_proxy);
+    if (field == 1) open_text(T("Proxy port"), port, false, 5, "1-65535", proxy_port_done, s_proxy);
+    if (field == 2) open_text(T("Proxy username"), s_proxy_edit.username, false, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_user_done, s_proxy);
+    if (field == 3) open_text(T("Proxy password"), s_proxy_edit.password, true, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_pass_done, s_proxy);
 }
 
 static void on_proxy_save(lv_event_t *e) {
@@ -1037,7 +1088,7 @@ static void rebuild_saved_list(void)
         note(s_wifi_saved, "Saved networks");
     }
     for (int i = 0; i < n; i++) {
-        row(s_wifi_saved, LV_SYMBOL_WIFI, saved[i].ssid, &s_saved_vals[i], on_wifi_saved, (void *)(intptr_t)i);
+        row_impl(s_wifi_saved, LV_SYMBOL_WIFI, saved[i].ssid, &s_saved_vals[i], on_wifi_saved, (void *)(intptr_t)i, false);
         row(s_wifi_saved, NULL, "Configure Proxy", NULL, on_wifi_proxy, (void *)(intptr_t)i);
     }
 }
@@ -1077,7 +1128,7 @@ static bool rebuild_scan_list(void)
     lv_obj_clean(s_wifi_list);
     for (int i = 0; i < n; i++) {
         lv_obj_t *v;
-        row(s_wifi_list, NULL, s_aps[i].ssid, &v, on_wifi_ap, (void *)(intptr_t)i);
+        row_impl(s_wifi_list, NULL, s_aps[i].ssid, &v, on_wifi_ap, (void *)(intptr_t)i, false);
         bool saved = is_saved(s_aps[i].ssid);
         saved_seen |= saved;
         char buf[24];
@@ -1207,7 +1258,7 @@ static void on_hatch_sdk_token_done(const char *text)
 static void on_hatch_sdk_token(lv_event_t *e)
 {
     (void)e;
-    open_text("SDK token", "", true, 48 /* mgst_ and 43 more */, "Empty keeps the current one; a new one restarts",
+    open_text(T("SDK token"), "", true, 48 /* mgst_ and 43 more */, "Empty keeps the current one; a new one restarts",
               on_hatch_sdk_token_done, s_hatch);
 }
 
@@ -1216,7 +1267,7 @@ static void on_hatch_host(lv_event_t *e)
     (void)e;
     char host[MUSE_HOST_MAX + 1];
     muse_settings_hatch_host(host);
-    open_text("Muse server", host, false, MUSE_HOST_MAX, "Empty for the default", on_hatch_host_done, s_hatch);
+    open_text(T("Muse server"), host, false, MUSE_HOST_MAX, "Empty for the default", on_hatch_host_done, s_hatch);
 }
 
 static void on_hatch_vm(lv_event_t *e)
@@ -1224,13 +1275,13 @@ static void on_hatch_vm(lv_event_t *e)
     (void)e;
     char vm[MUSE_VM_MAX + 1];
     muse_settings_hatch_vm(vm);
-    open_text("VM ID", vm, false, MUSE_VM_MAX, "Optional", on_hatch_vm_done, s_hatch);
+    open_text(T("VM ID"), vm, false, MUSE_VM_MAX, "Optional", on_hatch_vm_done, s_hatch);
 }
 
 static void on_hatch_token(lv_event_t *e)
 {
     (void)e;
-    open_text("Device token", "", true, MUSE_TOKEN_MAX, "Empty keeps the current one", on_hatch_token_done, s_hatch);
+    open_text(T("Device token"), "", true, MUSE_TOKEN_MAX, "Empty keeps the current one", on_hatch_token_done, s_hatch);
 }
 
 static void on_hatch_test(lv_event_t *e)
@@ -1297,9 +1348,9 @@ static void tick_hatch(void)
     char host[MUSE_HOST_MAX + 1], vm[MUSE_VM_MAX + 1];
     muse_settings_hatch_host(host);
     muse_settings_hatch_vm(vm);
-    set_text(s_hatch_host, host);
+    set_raw_text(s_hatch_host, host);
     /* One set here, else the one it connected to. */
-    set_text(s_hatch_vm, vm[0] ? vm : h.vm_id[0] ? h.vm_id : "Not set");
+    set_raw_text(s_hatch_vm, vm[0] ? vm : h.vm_id[0] ? h.vm_id : T("Not set"));
     /* The device token is a credential, so none of it shows. Pairing stores one
      * (muse_link_hatch_linked); one typed in here overrides it. */
     set_text(s_hatch_token, muse_settings_hatch_token_len() ? "Set here" :
@@ -1835,6 +1886,114 @@ static const page_t SLEEP = { &s_sleep, build_sleep_page };
 static const page_t BATTERY = { &s_battery, build_battery_page };
 static const page_t POWER = { &s_power, build_power_page };
 
+#if CONFIG_MUSE_DESK_TOOLS
+static void tick_tools(void)
+{
+    char text[48];
+    int64_t now = esp_timer_get_time();
+    int minutes = muse_desk_clock_minutes(now);
+    if (s_clock_invalid) {
+        set_text(s_clock_value, "Use HHMM");
+    } else if (minutes < 0) {
+        set_text(s_clock_value, "Not set");
+    } else {
+        snprintf(text, sizeof(text), "%02d:%02d", minutes / 60, minutes % 60);
+        set_raw_text(s_clock_value, text);
+    }
+
+    int left = muse_desk_timer_seconds((uint32_t)(now / 1000));
+    if (left > 0) {
+        snprintf(text, sizeof(text), "%02d:%02d", left / 60, left % 60);
+        set_raw_text(s_timer_value, text);
+    } else {
+        set_text(s_timer_value, left == 0 ? "Timer finished" : "Ready");
+    }
+    lv_obj_set_state(s_timer_stop, LV_STATE_DISABLED, left < 0);
+    for (size_t i = 0; i < sizeof(s_timer_presets) / sizeof(s_timer_presets[0]); ++i) {
+        lv_obj_set_state(s_timer_presets[i], LV_STATE_DISABLED, left > 0);
+    }
+
+    muse_power_t battery = muse_state_power();
+    if (battery.battery_pct >= 0) {
+        snprintf(text, sizeof(text), battery.charging ? "Charging %d%%" : "%d%%", battery.battery_pct);
+        set_raw_text(s_tool_battery, text);
+    } else {
+        set_text(s_tool_battery, "No battery");
+    }
+    muse_wifi_status_t wifi;
+    muse_wifi_status(&wifi);
+    if (wifi.state == MUSE_WIFI_CONNECTED) {
+        set_raw_text(s_tool_wifi, wifi.ssid);
+        snprintf(text, sizeof(text), "%d dBm", wifi.rssi);
+        set_raw_text(s_tool_signal, text);
+    } else {
+        set_text(s_tool_wifi, WIFI_VALUES[wifi.state]);
+        set_raw_text(s_tool_signal, "—");
+    }
+}
+
+static void on_clock_done(const char *text)
+{
+    s_clock_invalid = !muse_desk_clock_set(text, esp_timer_get_time());
+    tick_tools();
+}
+
+static void on_clock_set(lv_event_t *event)
+{
+    (void)event;
+    open_text(T("Set clock"), "", false, 4, "HHMM (e.g. 0930)", on_clock_done, s_tools);
+    if (s_text_kp) {
+        muse_keypad_show_digits(s_text_kp);
+    } else {
+        lv_keyboard_set_mode(s_text_kb, LV_KEYBOARD_MODE_NUMBER);
+    }
+}
+
+static void on_timer_start(lv_event_t *event)
+{
+    unsigned seconds = (unsigned)(uintptr_t)lv_obj_get_user_data(lv_event_get_target(event));
+    muse_desk_timer_start((uint32_t)(esp_timer_get_time() / 1000), seconds);
+    tick_tools();
+}
+
+static void on_timer_stop(lv_event_t *event)
+{
+    (void)event;
+    muse_desk_timer_cancel();
+    tick_tools();
+}
+
+static void build_tools_page(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_tools = page(tile, "TOOLS", true, &list);
+    s_clock_value = info_row(list, "Clock");
+    button(list, "Set clock", COLOR_ACCENT, on_clock_set, NULL);
+    s_timer_value = info_row(list, "Timer");
+
+    static const unsigned SECONDS[] = { 30, 300, 600, 1500 };
+    static const char *const LABELS[] = { "30 seconds", "5 minutes", "10 minutes", "25 minutes" };
+    lv_obj_t *presets = lv_obj_create(list);
+    lv_obj_remove_style_all(presets);
+    lv_obj_remove_flag(presets, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(presets, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(presets, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_gap(presets, 6, 0);
+    for (size_t i = 0; i < sizeof(SECONDS) / sizeof(SECONDS[0]); ++i) {
+        lv_obj_t *preset = button(presets, LABELS[i], COLOR_ACCENT, on_timer_start, NULL);
+        lv_obj_set_user_data(preset, (void *)(uintptr_t)SECONDS[i]);
+        lv_obj_set_width(preset, lv_pct(48));
+        s_timer_presets[i] = preset;
+    }
+    s_timer_stop = button(list, "Clear timer", COLOR_DIM, on_timer_stop, NULL);
+    s_tool_battery = info_row(list, "Battery");
+    s_tool_wifi = info_row(list, "Wi-Fi");
+    s_tool_signal = info_row(list, "Signal");
+}
+
+static const page_t TOOLS = { &s_tools, build_tools_page };
+#endif
+
 #if CONFIG_MUSE_VIDEO
 /* Phone camera: the video view, which asks the phone for a stream. */
 static void on_camera(lv_event_t *e)
@@ -1867,6 +2026,9 @@ static void build_home(lv_obj_t *tile)
 #endif
 #if CONFIG_MUSE_AVATAR_SYNC
     row(list, LV_SYMBOL_IMAGE, "Avatar", &s_home_avatar, on_nav, (void *)&AVATAR);
+#endif
+#if CONFIG_MUSE_DESK_TOOLS
+    row(list, LV_SYMBOL_LIST, "Tools", NULL, on_nav, (void *)&TOOLS);
 #endif
 #if CONFIG_MUSE_APP_VIEW
     switch_row(list, "Run apps", muse_settings_apps_on(), on_apps_sw);
@@ -1905,8 +2067,7 @@ static void tick_home(void)
 #endif
     muse_wifi_status_t w;
     muse_wifi_status(&w);
-    static const char *const WIFI_VALUES[] = { "Off", "Not set", "Joining", "", "Failed", "Not nearby" };
-    set_text(s_home_wifi, w.state == MUSE_WIFI_CONNECTED ? w.ssid : WIFI_VALUES[w.state]);
+    set_raw_text(s_home_wifi, w.state == MUSE_WIFI_CONNECTED ? w.ssid : T(WIFI_VALUES[w.state]));
 
     muse_hatch_status_t h;
     muse_hatch_status(&h);
@@ -1964,12 +2125,16 @@ static volatile int s_bench_open = -1;   /* applied in the LVGL task, by the nex
 
 bool muse_settings_ui_bench_open(const char *name)
 {
-    static const char *const NAMES[] = { "home", "wifi", "muse", "ble", "sound", "sleep", "battery", "power"
+    static const char *const NAMES[] = {
+        "home", "wifi", "muse", "ble", "sound", "sleep", "battery", "power",
 #if CONFIG_MUSE_UI_THEME
-        , "appearance"
+        "appearance",
 #endif
 #if CONFIG_MUSE_AVATAR_SYNC
-        , "avatar"
+        "avatar",
+#endif
+#if CONFIG_MUSE_DESK_TOOLS
+        "tools",
 #endif
     };
     for (int i = 0; i < (int)(sizeof(NAMES) / sizeof(NAMES[0])); i++) {
@@ -1983,12 +2148,16 @@ bool muse_settings_ui_bench_open(const char *name)
 
 static void bench_open_pending(void)
 {
-    static const page_t *const PAGES[] = { NULL, &WIFI, &HATCH, &BLE, &SOUND, &SLEEP, &BATTERY, &POWER
+    static const page_t *const PAGES[] = {
+        NULL, &WIFI, &HATCH, &BLE, &SOUND, &SLEEP, &BATTERY, &POWER,
 #if CONFIG_MUSE_UI_THEME
-        , &APPEARANCE
+        &APPEARANCE,
 #endif
 #if CONFIG_MUSE_AVATAR_SYNC
-        , &AVATAR
+        &AVATAR,
+#endif
+#if CONFIG_MUSE_DESK_TOOLS
+        &TOOLS,
 #endif
     };
     int i = s_bench_open;
@@ -2077,6 +2246,10 @@ void muse_settings_ui_tick(bool visible)
         tick_sleep();
     } else if (s_current == s_battery) {
         tick_battery();
+#if CONFIG_MUSE_DESK_TOOLS
+    } else if (s_current == s_tools) {
+        tick_tools();
+#endif
     }
 }
 

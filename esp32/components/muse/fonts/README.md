@@ -40,6 +40,20 @@ the GNU GPL version 2 or later with the GNU font embedding exception. This
 file and `muse_font_latin_16.c` are conversions of unaltered subsets of the
 font.
 
+With `CONFIG_MUSE_LANGUAGE_KOREAN`, `muse_font_ko_ui_20.c.gz` and
+`muse_font_ko_24.c.gz` provide readable Korean UI and complete Hangul text
+using Noto Sans CJK KR Medium. They are generated LVGL 2 bpp compressed
+sources, expanded locally by `tools/muse/unpack_font.py`; the font license is
+in `LICENSE.NotoSansCJK.txt`. `tools/muse/gen_korean_fonts.py` records the
+source and conversion settings. The 1.75C uses one software draw unit because
+LVGL's compressed-font decoder shares state between draw units.
+
+To retain Japanese and Chinese within the app slot, Korean builds use
+`muse_font_cjk_pre_korean.c.gz`, the unmodified Unifont CJK source from the
+parent of upstream commit `3ba8553`. It contains kana, CJK ideographs and
+fullwidth forms; Hangul is supplied by the Korean fonts above. The Unifont
+license is also included in `LICENSE.Unifont.txt`.
+
 `muse_font_cjk_noto_16.c` is the anti-aliased alternative, built in instead
 with `CONFIG_MUSE_CJK_FONT_NOTO`: Noto Sans SC Medium at 16 px, 4 bpp, in the
 same cell, for CJK punctuation, kana, the 6763 hanzi of GB2312 and the

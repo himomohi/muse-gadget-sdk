@@ -156,6 +156,11 @@ if(CONFIG_HOMEHUB_VOICE)
     include("voice_board_select.cmake")
 endif()
 
+if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
+    # 초기 페어링 코드를 줄여 기존 4 MiB 앱 슬롯에 서명 이미지를 담는다.
+    set_source_files_properties("link_pairing.c" PROPERTIES COMPILE_OPTIONS "-Os")
+endif()
+
 idf_component_register(
     SRCS ${GADGET_SRCS}
     INCLUDE_DIRS "."

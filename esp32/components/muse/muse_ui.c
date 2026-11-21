@@ -46,6 +46,7 @@
 #include "muse_console.h"
 #include "muse_lang.h"
 #include "muse_link.h"
+#include "muse_locale_ui.h"
 #include "muse_mem.h"
 #include "muse_menu.h"
 #if CONFIG_MUSE_MIRROR
@@ -56,7 +57,6 @@
 #include "muse_avatar.h"
 #if CONFIG_MUSE_UI_THEME
 #include "muse_avatar_theme.h"
-#include "muse_theme_lvgl.h"
 #endif
 #if CONFIG_MUSE_AVATAR_ANIMATIONS
 #include "muse_avatar_motion.h"
@@ -80,6 +80,18 @@
 #endif
 #if CONFIG_MUSE_WATCHER_CAMERA
 #include "boards/watcher_camera.h"
+#endif
+
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+#ifdef snprintf
+#undef snprintf
+#endif
+#define snprintf muse_locale_snprintf
+#define STATE_Y 52
+#define NAME_Y 78
+#else
+#define STATE_Y 40
+#define NAME_Y 60
 #endif
 
 static const char *TAG = "muse_ui";
@@ -694,6 +706,10 @@ static const lv_font_t *latin_caption_font(void)
 }
 #endif
 
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+LV_FONT_DECLARE(muse_font_ko_24)
+#endif
+
 /* unscii-16 for captions and replies; with CONFIG_MUSE_CJK_FONT, a copy that
  * falls back to Unifont's 16x16 CJK, the same cell, for what unscii lacks.
  * With CONFIG_MUSE_EMOJI, the last fallback is the emoji, 16 px images two
@@ -703,7 +719,11 @@ static const lv_font_t *caption_font(void)
 #if CONFIG_MUSE_CJK_FONT || CONFIG_MUSE_EMOJI
     static lv_font_t font;
     if (!font.get_glyph_dsc) {
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+        font = muse_font_ko_24;
+#else
         font = lv_font_unscii_16;
+#endif
 #if CONFIG_MUSE_EMOJI
         font.fallback = &muse_font_emoji_16;
 #endif
@@ -1140,6 +1160,10 @@ static void build_answer(lv_obj_t *face, int ring_in)
     }
     const lv_font_t *font = caption_font();
     int cw = lv_font_get_glyph_width(font, 'M', ' ');
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    int korean_width = lv_font_get_glyph_width(font, 0xac00, 0);
+    if (korean_width > cw) cw = korean_width;
+#endif
     int pitch = lv_font_get_line_height(font) + CAPTION_LINE_SPACE;
 
     answer_layout_t *l = &s_answers[ANSWER_HEARD];
@@ -1618,13 +1642,14 @@ static void build_screen(void)
     s_listen_icon = make_mic(status, s_small ? 10 : 14);
     lv_obj_add_flag(s_listen_icon, LV_OBJ_FLAG_HIDDEN);
 #endif
-    s_power_lbl = make_label(status, &lv_font_unscii_8, COLOR_DIM);
+    s_power_lbl = make_label(status, muse_locale_font(&lv_font_unscii_8), COLOR_DIM);
 
     /* The compact layout leaves the state to the avatar and the caption,
      * unless the screen is tall enough to fit it in small type above Muse. */
-    s_state_lbl = make_label(face, s_small ? &lv_font_unscii_8 : &lv_font_unscii_16, 0xffffff);
+    s_state_lbl = make_label(face, muse_locale_font(s_small ? &lv_font_unscii_8 : &lv_font_unscii_16), 0xffffff);
     lv_obj_set_style_text_letter_space(s_state_lbl, s_small ? 1 : 2, 0);
-    lv_obj_align(s_state_lbl, LV_ALIGN_TOP_MID, 0, muse_board->rim_controls ? 64 : s_small ? 22 : 40 + s_dy);
+    lv_obj_align(s_state_lbl, LV_ALIGN_TOP_MID, 0, muse_board->rim_controls ? 64 : s_small ? 22 :
+                 STATE_Y + s_dy);
     lv_obj_set_flag(s_state_lbl, LV_OBJ_FLAG_HIDDEN, s_small && !s_tall && s_h < 200);
 
     /* This gadget's own name, dim under the state while it's unpaired: with
@@ -1635,7 +1660,7 @@ static void build_screen(void)
     /* Under the state, which a small screen draws in unscii-8 or, with accented
      * letters, the caption font's 16 px (update_status). */
     int state_h = lv_font_get_line_height(muse_lang_label_font(muse_lang_status("READY"), &lv_font_unscii_8));
-    lv_obj_align(s_name_lbl, LV_ALIGN_TOP_MID, 0, muse_board->rim_controls ? 88 : s_small ? 24 + state_h : 60 + s_dy);
+    lv_obj_align(s_name_lbl, LV_ALIGN_TOP_MID, 0, muse_board->rim_controls ? 88 : s_small ? 24 + state_h : NAME_Y + s_dy);
     if (muse_board->rim_controls) {
         /* Safe chord below the round panel's top, not the full 466 px width. */
         lv_obj_set_size(s_state_lbl, 280, lv_font_get_line_height(&lv_font_unscii_16));
@@ -1945,7 +1970,8 @@ static void build_overlays(void)
     lv_obj_set_style_radius(s_camera_hint, 18, 0);
     lv_obj_add_flag(s_camera_hint, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *hint_text = lv_label_create(s_camera_hint);
-    lv_label_set_text(hint_text, "TAP TO TAKE PHOTO");
+    lv_obj_set_style_text_font(hint_text, muse_locale_font(lv_obj_get_style_text_font(hint_text, 0)), 0);
+    lv_label_set_text(hint_text, muse_tr("TAP TO TAKE PHOTO"));
     lv_obj_center(hint_text);
     lv_obj_add_event_cb(s_camera_hint, on_camera_hint_clicked, LV_EVENT_CLICKED, NULL);
 #endif
@@ -1961,13 +1987,13 @@ static void build_overlays(void)
          * hangs up. Under each rim icon, pushed out towards the rim, clear of
          * the avatar and its sparkles (CALL_HINT_OUT). */
         const muse_button_hint_t *t = &muse_board->talk_hint, *k = &muse_board->speaker_hint;
-        s_talk_hint_lbl = make_label(scr, &lv_font_montserrat_14, 0xffdc55);
-        s_end_hint_lbl = make_label(scr, &lv_font_montserrat_14, 0x70baff);
+        s_talk_hint_lbl = make_label(scr, muse_locale_font(&lv_font_montserrat_14), 0xffdc55);
+        s_end_hint_lbl = make_label(scr, muse_locale_font(&lv_font_montserrat_14), 0x70baff);
         lv_obj_set_style_text_align(s_talk_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_align(s_end_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(s_talk_hint_lbl, t->align, t->x + (t->x < 0 ? -CALL_HINT_OUT : CALL_HINT_OUT), t->y + 36);
         lv_obj_align(s_end_hint_lbl, k->align, k->x + (k->x < 0 ? -CALL_HINT_OUT : CALL_HINT_OUT), k->y + 36);
-        lv_label_set_text(s_end_hint_lbl, "END CALL");
+        lv_label_set_text(s_end_hint_lbl, muse_tr("END CALL"));
         lv_obj_add_flag(s_talk_hint_lbl, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_end_hint_lbl, LV_OBJ_FLAG_HIDDEN);
 #endif
@@ -2111,7 +2137,7 @@ static const char *idle_name(muse_wifi_state_t wifi)
     case MUSE_WIFI_NO_NETWORK:
         return "SET UP WI-FI";
     case MUSE_WIFI_NOT_NEARBY:
-        return "NO WI-FI";   /* none of the saved networks is in range */
+        return muse_tr("NO WI-FI");   /* none of the saved networks is in range */
     default:
         return joined ? "RECONNECTING" : "CONNECTING";
     }
@@ -2362,7 +2388,7 @@ static void update_status(muse_mode_t mode, float now)
         lv_obj_set_flag(s_talk_hint_lbl, LV_OBJ_FLAG_HIDDEN, !show);
         lv_obj_set_flag(s_end_hint_lbl, LV_OBJ_FLAG_HIDDEN, !show);
         if (show && strcmp(lv_label_get_text(s_talk_hint_lbl), hint)) {
-            lv_label_set_text(s_talk_hint_lbl, hint);
+            lv_label_set_text(s_talk_hint_lbl, muse_tr(hint));
         }
     }
 #endif

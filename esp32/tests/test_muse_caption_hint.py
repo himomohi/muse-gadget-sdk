@@ -106,8 +106,8 @@ int main(int argc, char **argv) {
     muse_state_init();
     int test = argc > 1 ? argv[1][0] - '0' : -1;
     if (test == 0) {   /* a hint clears itself, once */
-        muse_state_set_hint("HOLD LONGER TO TALK");
-        assert(look() && strcmp(shown, "HOLD LONGER TO TALK") == 0);
+        muse_state_set_hint("Timer finished");
+        assert(look() && strcmp(shown, "Timer finished") == 0);
         later(MUSE_HINT_MS - 1);
         assert(!look());
         later(2);
@@ -251,7 +251,12 @@ class CaptionHint(unittest.TestCase):
         self.assertNotIn('go_idle("RECORD A LONGER NOTE")', voice)
         inp = (MUSE / "muse_input.c").read_text()
         hints = re.findall(r"muse_state_set_hint\(([^;]*)\);", inp)
-        self.assertEqual(hints, ['"PHONE SETUP OFF"', 'saved_caption', 'on ? "SPEAKER ON" : "SPEAKER OFF"'])
+        self.assertEqual(hints, [
+            '"PHONE SETUP OFF"',
+            'saved_caption',
+            'on ? "SPEAKER ON" : "SPEAKER OFF"',
+            '"Timer finished"',
+        ])
         self.assertIn('muse_state_set_caption("PHONE SETUP: %s", b.name)', inp)
         # Cancelling the power-off hold puts a hint back as a hint, anything else as it was.
         aux = function(inp, "aux_button")

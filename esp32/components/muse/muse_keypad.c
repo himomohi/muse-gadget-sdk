@@ -321,6 +321,14 @@ void muse_keypad_reset(lv_obj_t *kp, bool password)
     }
 }
 
+void muse_keypad_show_digits(lv_obj_t *kp)
+{
+    if (!kp || kp != s_kp) return;
+    commit();
+    s_mode = DIGITS;
+    update_map();
+}
+
 lv_obj_t *muse_keypad_for_textarea(lv_obj_t *ta)
 {
     if (!s_kp || s_ta != ta || !lv_obj_is_visible(s_kp)) return NULL;

@@ -31,11 +31,10 @@
 #define LV_USE_STDLIB_STRING LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
 
-/* Two draw units match the SenseCAP Watcher profile. Use POSIX primitives
- * to keep the draw workers independent of SDL video shutdown. Both supported
- * desktop hosts provide pthreads. */
+/* 한국어 압축 글꼴의 공유 디코드 버퍼는 한 렌더링 작업에서 사용한다.
+ * POSIX primitives keep the draw worker independent of SDL video shutdown. */
 #define LV_USE_OS LV_OS_PTHREAD
-#define LV_DRAW_SW_DRAW_UNIT_CNT 2
+#define LV_DRAW_SW_DRAW_UNIT_CNT 1 /* compressed Korean fonts share a decode buffer */
 #define LV_DRAW_SW_COMPLEX 1
 
 #define LV_USE_ASSERT_NULL 1
@@ -78,5 +77,7 @@
 #define LV_SDL_FULLSCREEN 0
 #define LV_SDL_DIRECT_EXIT 0
 #define LV_SDL_MOUSEWHEEL_MODE LV_SDL_MOUSEWHEEL_MODE_ENCODER
+
+#define LV_USE_FONT_COMPRESSED 1
 
 #endif /* LV_CONF_H */

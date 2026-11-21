@@ -113,6 +113,8 @@ int main(int argc, char **argv) {
 }
 '''
         inp = common + r'''
+#include <stdarg.h>
+#include <stdio.h>
 static bool s_power_down, s_power_swallow, s_talk_down;
 static bool asleep, speaker = true;
 static int shutdowns, ptt_releases, toggles, pokes;

@@ -150,6 +150,11 @@ else()
 endif()
 
 set(MUSE_COMPONENT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../components/muse")
+option(MUSE_SIM_KOREAN "Use the Korean UI and full Hangul fonts" OFF)
+option(MUSE_SIM_HAMSTER "Use the preserved hamster avatar" OFF)
+option(MUSE_SIM_ABYSSINIAN "Use the Abyssinian kitten avatar" OFF)
+option(MUSE_SIM_DESK_TOOLS "Test the 1.75C Settings tools" OFF)
+
 
 # Match the firmware's custom avatar override, including additions/removals
 # after configure. Keep exactly one renderer in the executable.
@@ -157,6 +162,10 @@ file(GLOB MUSE_SIM_CUSTOM_AVATAR CONFIGURE_DEPENDS
      "${MUSE_COMPONENT_DIR}/avatar/muse_pixel.c")
 if(MUSE_SIM_CUSTOM_AVATAR)
     set(MUSE_SIM_AVATAR_SOURCE "${MUSE_COMPONENT_DIR}/avatar/muse_pixel.c")
+elseif(MUSE_SIM_ABYSSINIAN)
+    set(MUSE_SIM_AVATAR_SOURCE "${MUSE_COMPONENT_DIR}/../../avatar/abyssinian/muse_pixel.c")
+elseif(MUSE_SIM_HAMSTER)
+    set(MUSE_SIM_AVATAR_SOURCE "${MUSE_COMPONENT_DIR}/../../avatar/hamster/muse_pixel.c")
 else()
     set(MUSE_SIM_AVATAR_SOURCE "${MUSE_COMPONENT_DIR}/../../avatar/muse_pixel.c")
 endif()
@@ -174,6 +183,22 @@ add_executable(muse_simulator
     "${MUSE_COMPONENT_DIR}/muse_lang.c"
     "${MUSE_SIM_AVATAR_SOURCE}"
 )
+
+if(MUSE_SIM_KOREAN)
+    find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+    foreach(name muse_font_ko_24 muse_font_ko_ui_20 muse_font_cjk_pre_korean)
+        set(output "${CMAKE_CURRENT_BINARY_DIR}/korean_fonts/${name}.c")
+        add_custom_command(OUTPUT "${output}"
+            COMMAND "${Python3_EXECUTABLE}" "${MUSE_COMPONENT_DIR}/../../tools/muse/unpack_font.py"
+                    "${MUSE_COMPONENT_DIR}/fonts/${name}.c.gz" "${output}"
+            DEPENDS "${MUSE_COMPONENT_DIR}/fonts/${name}.c.gz"
+                    "${MUSE_COMPONENT_DIR}/../../tools/muse/unpack_font.py" VERBATIM)
+        target_sources(muse_simulator PRIVATE "${output}")
+        list(APPEND MUSE_SIM_KOREAN_FONTS "${output}")
+    endforeach()
+    target_sources(muse_simulator PRIVATE "${MUSE_COMPONENT_DIR}/muse_locale.c" "${MUSE_COMPONENT_DIR}/muse_locale_ui.c")
+    target_compile_definitions(muse_simulator PRIVATE CONFIG_MUSE_LANGUAGE_KOREAN=1 CONFIG_MUSE_UI_LANG_KO=1 CONFIG_MUSE_CJK_FONT=1)
+endif()
 
 target_include_directories(muse_simulator PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/compat"
@@ -232,6 +257,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     target_link_libraries(muse_caption_layout_test PRIVATE ${caption_libraries})
     get_target_property(caption_compile_options muse_simulator COMPILE_OPTIONS)
     target_compile_options(muse_caption_layout_test PRIVATE ${caption_compile_options})
+    get_target_property(caption_compile_definitions muse_simulator COMPILE_DEFINITIONS)
     if(MUSE_SIM_SANITIZERS)
         target_link_options(muse_caption_layout_test PRIVATE
             -fsanitize=address,undefined -fno-omit-frame-pointer)
@@ -309,6 +335,12 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     if(MUSE_SIM_SANITIZERS)
         target_link_options(muse_latest_reply_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     endif()
+    if(caption_compile_definitions)
+        foreach(target muse_caption_layout_test muse_volume_swipe_test muse_options_ui_test muse_latest_reply_test
+                       muse_theme_ui_test muse_avatar_ui_test muse_avatar_motion_ui_test)
+            target_compile_definitions(${target} PRIVATE ${caption_compile_definitions})
+        endforeach()
+    endif()
     add_test(NAME muse_latest_reply COMMAND muse_latest_reply_test)
     set_tests_properties(muse_latest_reply PROPERTIES
         ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy" TIMEOUT 30)
@@ -346,6 +378,18 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/muse_lang.c"
         "${MUSE_COMPONENT_DIR}/muse_text.c"
     )
+    if(MUSE_SIM_DESK_TOOLS)
+        target_sources(muse_settings_text_test PRIVATE "${MUSE_COMPONENT_DIR}/muse_desk_tools.c")
+        target_compile_definitions(muse_settings_text_test PRIVATE CONFIG_MUSE_DESK_TOOLS=1)
+        add_test(NAME muse_settings_desk_tools COMMAND muse_settings_text_test 466 466 1 1.75 tools)
+    endif()
+    if(MUSE_SIM_KOREAN)
+        target_sources(muse_settings_text_test PRIVATE ${MUSE_SIM_KOREAN_FONTS}
+            "${MUSE_COMPONENT_DIR}/muse_locale.c" "${MUSE_COMPONENT_DIR}/muse_locale_ui.c")
+        target_compile_definitions(muse_settings_text_test PRIVATE
+            CONFIG_MUSE_LANGUAGE_KOREAN=1 CONFIG_MUSE_UI_LANG_KO=1 CONFIG_MUSE_CJK_FONT=1)
+        add_test(NAME muse_settings_korean_fields COMMAND muse_settings_text_test 466 466 1 1.75 korean)
+    endif()
     target_include_directories(muse_settings_text_test PRIVATE
         tests/settings_fakes compat ../tests/link_fakes "${MUSE_COMPONENT_DIR}"
     )

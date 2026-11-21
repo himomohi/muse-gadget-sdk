@@ -21,6 +21,21 @@
 # from idf_component.yml, where rules keep them out of Link-only builds.
 set(srcs)
 set(embed)
+if(CONFIG_MUSE_LANGUAGE_KOREAN)
+    if(NOT CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT EQUAL 1)
+        message(FATAL_ERROR "Korean compressed fonts require CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=1")
+    endif()
+    find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+    foreach(name muse_font_ko_24 muse_font_ko_ui_20 muse_font_cjk_pre_korean)
+        set(source "${COMPONENT_DIR}/fonts/${name}.c.gz")
+        set(output "${CMAKE_CURRENT_BINARY_DIR}/korean_fonts/${name}.c")
+        add_custom_command(OUTPUT "${output}"
+            COMMAND "${Python3_EXECUTABLE}" "${COMPONENT_DIR}/../../tools/muse/unpack_font.py" "${source}" "${output}"
+            DEPENDS "${source}" "${COMPONENT_DIR}/../../tools/muse/unpack_font.py"
+            VERBATIM)
+        set(${name}_source "${output}")
+    endforeach()
+endif()
 if(CONFIG_MUSE_ENABLED)
     list(APPEND srcs
         "muse_app.c"
@@ -68,6 +83,9 @@ if(CONFIG_MUSE_ENABLED)
         list(APPEND embed "eink/fonts/montserrat.ttf" "eink/fonts/symbols.ttf" "eink/fonts/unscii.ttf")
     else()
         list(APPEND srcs "muse_ui.c" "muse_options_ui.c" "muse_menu.c" "muse_settings_ui.c" "muse_keypad.c" "muse_lv_mem.c")
+        if(CONFIG_MUSE_LANGUAGE_KOREAN)
+            list(APPEND srcs "muse_locale.c" "muse_locale_ui.c" "${muse_font_ko_24_source}" "${muse_font_ko_ui_20_source}")
+        endif()
     endif()
     if(CONFIG_MUSE_HATCH)
         list(APPEND srcs "muse_chat.c" "muse_account_api.c" "muse_chat_session.cpp" "muse_options_json.c")
@@ -90,6 +108,8 @@ if(CONFIG_MUSE_ENABLED)
     list(APPEND srcs "muse_chat_text.c")
     if(CONFIG_MUSE_CJK_FONT_NOTO)
         list(APPEND srcs "fonts/muse_font_cjk_noto_16.c")   # captions' CJK fallback
+    elseif(CONFIG_MUSE_LANGUAGE_KOREAN)
+        list(APPEND srcs "${muse_font_cjk_pre_korean_source}")
     elseif(CONFIG_MUSE_CJK_FONT)
         list(APPEND srcs "fonts/muse_font_cjk_16.c")
     endif()
@@ -116,8 +136,16 @@ if(CONFIG_MUSE_ENABLED)
     if(custom_avatar)
         message(STATUS "Custom avatar: components/muse/avatar/muse_pixel.c")
         list(APPEND srcs "avatar/muse_pixel.c")
+    elseif(CONFIG_MUSE_AVATAR_ABYSSINIAN)
+        list(APPEND srcs "../../avatar/abyssinian/muse_pixel.c")
+    elseif(CONFIG_MUSE_AVATAR_HAMSTER)
+        message(STATUS "Hamster avatar: avatar/hamster/muse_pixel.c")
+        list(APPEND srcs "../../avatar/hamster/muse_pixel.c")
     else()
         list(APPEND srcs "../../avatar/muse_pixel.c")
+    endif()
+    if(CONFIG_MUSE_DESK_TOOLS)
+        list(APPEND srcs "muse_desk_tools.c")
     endif()
     if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C OR CONFIG_MUSE_BOARD_WAVESHARE_S3_175)
         # One driver: the 1.75 differs only in pins (its BSP's) and its PWR key.
@@ -299,6 +327,15 @@ idf_component_register(
     REQUIRES esp_driver_gpio esp_driver_i2c
     PRIV_REQUIRES ${muse_priv_requires}
 )
+
+if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
+    # 한글 글꼴을 포함한 서명 이미지가 기존 4 MiB OTA 슬롯에 들어가도록
+    # 설정·조회와 보드 상태 코드는 크기 위주로 빌드한다.
+    set_source_files_properties(
+        "muse_settings_ui.c" "muse_settings.c" "muse_menu.c" "muse_keypad.c"
+        "muse_battery.c" "muse_pmu.c" "muse_locale.c" "muse_review.c"
+        PROPERTIES COMPILE_OPTIONS "-Os")
+endif()
 
 if(CONFIG_MUSE_UI_FREEINK)
     # FreeInk's board profile, for the panel and its pins. PUBLIC: FreeInk's

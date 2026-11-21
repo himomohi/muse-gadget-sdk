@@ -36,6 +36,15 @@ The simulator supports Linux and macOS. The host needs CMake 3.24 or newer,
 Ninja, GCC or Clang with C11 support, and Python 3.9 or newer for the tests.
 ESP-IDF is not required.
 
+For the preserved Korean interface and hamster avatar, add
+`-DMUSE_SIM_KOREAN=ON -DMUSE_SIM_HAMSTER=ON` when configuring. A custom
+`components/muse/avatar/muse_pixel.c` still takes priority over the hamster.
+The Korean build also runs the real settings widgets with Korean fonts,
+including UTF-8 field contents and untranslated network names. Its compressed
+fonts use one LVGL draw worker so repeated captures remain deterministic.
+Use the documented Ninja generator: on macOS, Unix Makefiles can leave a stale
+avatar executable after removing a custom avatar during an incremental build.
+
 On Debian or Ubuntu, install the build tools with:
 
 ```sh

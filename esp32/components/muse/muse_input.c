@@ -40,6 +40,9 @@
 #include "muse_chat.h"
 #include "muse_options.h"
 #include "muse_console.h"
+#if CONFIG_MUSE_DESK_TOOLS
+#include "muse_desk_tools.h"
+#endif
 #include "muse_link.h"
 #include "muse_mem.h"
 #include "muse_motion.h"
@@ -804,6 +807,18 @@ static void input_task(void *arg)
         }
 
         TickType_t now = xTaskGetTickCount();
+#if CONFIG_MUSE_DESK_TOOLS
+        if (muse_desk_timer_expire((uint32_t)(esp_timer_get_time() / 1000))) {
+            set_asleep(false, "timer");
+            muse_state_poke();
+            if (muse_state_mode(NULL) == MUSE_MODE_IDLE) {
+                muse_state_set_hint("Timer finished");
+                if (muse_settings_speaker_on() && muse_settings_volume() > 0) {
+                    muse_voice_request_chirp();
+                }
+            }
+        }
+#endif
         if (now - checked >= pdMS_TO_TICKS(SLEEP_CHECK_MS)) {
             checked = now;
             check_sleep();
@@ -825,9 +840,12 @@ static void input_task(void *arg)
          * noticed within REST_WAIT_MS. Napping, nothing comes over the
          * network; USB power arriving is noticed within NAP_WAIT_MS. */
         if (paused && muse_board->wait_buttons) {
-            int wait_ms = napping ? NAP_WAIT_MS : REST_WAIT_MS;
+            uint32_t wait_ms = napping ? NAP_WAIT_MS : REST_WAIT_MS;
 #if CONFIG_MUSE_MOTION_GESTURES
-            if (muse_motion_active()) wait_ms = (int)muse_motion_poll_ms();
+            if (muse_motion_active()) wait_ms = muse_motion_poll_ms();
+#endif
+#if CONFIG_MUSE_DESK_TOOLS
+            wait_ms = muse_desk_timer_wait((uint32_t)(esp_timer_get_time() / 1000), wait_ms);
 #endif
             muse_board->wait_buttons(wait_ms);
         } else {

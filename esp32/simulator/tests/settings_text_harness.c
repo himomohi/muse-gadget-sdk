@@ -71,7 +71,6 @@ void muse_settings_set_text_size(int v) { (void)v; abort(); }
 bool muse_settings_speaker_on(void) { return true; }
 int muse_settings_volume(void) { return volume_setting; }
 bool muse_settings_wifi_on(void) { abort(); }
-void muse_wifi_status(muse_wifi_status_t *out) { *out = (muse_wifi_status_t){.state=MUSE_WIFI_OFF}; }
 void muse_ble_status(muse_ble_status_t *out) { *out = (muse_ble_status_t){.state=MUSE_BLE_OFF}; }
 void muse_hatch_status(muse_hatch_status_t *out) { *out = (muse_hatch_status_t){0}; }
 const char *muse_hatch_state_name(muse_hatch_state_t state) { (void)state; return "Offline"; }
@@ -81,7 +80,6 @@ bool muse_link_sdk_token_changed(void) { return false; }
 muse_link_state_t muse_link_state(void) { return MUSE_LINK_UNPAIRED; }
 const char *muse_link_state_name(muse_link_state_t state) { (void)state; return "Unpaired"; }
 size_t muse_settings_hatch_token_len(void) { return 0; }
-muse_power_t muse_state_power(void) { return (muse_power_t){.battery_pct=-1}; }
 void muse_battery_read(muse_battery_t *out) { *out = (muse_battery_t){0}; }
 bool muse_battery_drain(const muse_battery_t *b, int *rate, int *hours) { (void)b; (void)rate; (void)hours; return false; }
 const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t desc = {.version="test"}; return &desc; }
@@ -97,7 +95,25 @@ bool muse_ui_text_size_applies(void) { return true; }
 void muse_voice_request_chirp(void) { abort(); }
 esp_err_t muse_wifi_scan(void) { abort(); }
 esp_err_t esp_read_mac(uint8_t *mac, int type) { (void)mac; (void)type; abort(); }
+static bool test_desk_tools;
+muse_power_t muse_state_power(void)
+{
+    return (muse_power_t){ .battery_pct = test_desk_tools ? 84 : -1 };
+}
+
+void muse_wifi_status(muse_wifi_status_t *status)
+{
+    *status = test_desk_tools
+        ? (muse_wifi_status_t){ .state = MUSE_WIFI_CONNECTED, .ssid = "Bench Wi-Fi", .rssi = -53 }
+        : (muse_wifi_status_t){ .state = MUSE_WIFI_OFF };
+}
+
+#if CONFIG_MUSE_DESK_TOOLS
+static int64_t simulated_us;
+int64_t esp_timer_get_time(void) { return simulated_us; }
+#else
 int64_t esp_timer_get_time(void) { abort(); }
+#endif
 void muse_settings_set_wifi(const char *ssid, const char *pass)
 {
     strlcpy(saved_ssid, ssid, sizeof(saved_ssid));
@@ -253,6 +269,7 @@ int main(int argc, char **argv)
     test_board.touch = true;
     test_board.diagonal_in = (float)atof(argv[4]);
     const char *scenario = argv[5];
+    test_desk_tools = !strcmp(scenario, "tools");
     lv_init();
     lv_display_t *display = lv_display_create(test_board.width, test_board.height);
     assert(display);
@@ -372,6 +389,59 @@ int main(int argc, char **argv)
         tick_sound();
         assert(lv_slider_get_value(s_vol_sl) == 25);
         assert(!strcmp(lv_label_get_text(s_vol_val), "25%"));
+#if CONFIG_MUSE_DESK_TOOLS
+    } else if (!strcmp(scenario, "tools")) {
+        build_tools_page(s_tile);
+        show(s_tools);
+        tick_tools();
+        assert(!strcmp(lv_label_get_text(s_clock_value), T("Not set")));
+        on_clock_done("2360");
+        assert(!strcmp(lv_label_get_text(s_clock_value), T("Use HHMM")));
+        on_clock_set(NULL);
+        check_entry();
+        assert(!strcmp(lv_buttonmatrix_get_button_text(s_text_kp, 0), "1"));
+        key(1);
+        key(2);
+        key(4);
+        key(8);
+        key(15);   /* 원형 키패드의 확인 키 */
+        assert(!strcmp(lv_label_get_text(s_clock_value), "23:59"));
+        simulated_us = 60000000;
+        tick_tools();
+        assert(!strcmp(lv_label_get_text(s_clock_value), "00:00"));
+        lv_obj_send_event(s_timer_presets[0], LV_EVENT_CLICKED, NULL);
+        assert(!strcmp(lv_label_get_text(s_timer_value), "00:30"));
+        assert(lv_obj_has_state(s_timer_presets[1], LV_STATE_DISABLED));
+        simulated_us += 30000000;
+        assert(muse_desk_timer_expire((uint32_t)(simulated_us / 1000)));
+        tick_tools();
+        assert(!strcmp(lv_label_get_text(s_timer_value), T("Timer finished")));
+        lv_obj_send_event(s_timer_stop, LV_EVENT_CLICKED, NULL);
+        assert(!strcmp(lv_label_get_text(s_timer_value), T("Ready")));
+        muse_desk_timer_start(UINT32_MAX - 500, 30);
+        assert(muse_desk_timer_wait(29000, 10000) == 499);
+        assert(!muse_desk_timer_expire(29498));
+        assert(muse_desk_timer_expire(29499));
+        assert(!muse_desk_timer_expire(29500));
+        muse_desk_timer_cancel();
+        assert(!strcmp(lv_label_get_text(s_tool_battery), "84%"));
+        assert(!strcmp(lv_label_get_text(s_tool_wifi), "Bench Wi-Fi"));
+        assert(!strcmp(lv_label_get_text(s_tool_signal), "-53 dBm"));
+        go_back();
+        assert(s_current == s_home && !s_tools);
+#endif
+    } else if (!strcmp(scenario, "korean")) {
+        assert(!strcmp(muse_tr("SCREEN"), "화면"));
+        lv_obj_t *raw = label_raw(s_home, &lv_font_montserrat_20, COLOR_TEXT, "Connected");
+        assert(!strcmp(lv_label_get_text(raw), "Connected"));
+        set_raw_text(raw, "우리집 와이파이");
+        assert(!strcmp(lv_label_get_text(raw), "우리집 와이파이"));
+        on_wifi_other(NULL);
+        check_entry();
+        lv_textarea_set_text(s_text_ta, "우리집");
+        assert(!strcmp(lv_textarea_get_text(s_text_ta), "우리집"));
+        lv_font_glyph_dsc_t glyph;
+        assert(lv_font_get_glyph_dsc(lv_obj_get_style_text_font(s_text_ta, 0), &glyph, 0xD55C, 0));
     } else if (!strcmp(scenario, "other")) {
         on_wifi_other(NULL);
         check_entry();
@@ -461,9 +531,9 @@ int main(int argc, char **argv)
         build_sound_page(s_tile);
         const char *title = child_text(s_sound, 0);
         if (test_board.mic_init) {
-            assert(!strcmp(title, "SOUND") && s_gain_sl && s_mic_bar && s_bright_sl);
+            assert(!strcmp(title, muse_tr("SOUND")) && s_gain_sl && s_mic_bar && s_bright_sl);
         } else {
-            assert(!strcmp(title, "SCREEN") && !s_gain_sl && !s_mic_bar && s_bright_sl);
+            assert(!strcmp(title, muse_tr("SCREEN")) && !s_gain_sl && !s_mic_bar && s_bright_sl);
             assert(!strcmp(lv_label_get_text(s_bright_val), "60%"));
             s_current = s_sound;
             tick_sound();   /* must not touch the absent meter */
@@ -483,11 +553,11 @@ int main(int argc, char **argv)
         lv_obj_t *list = lv_obj_get_child(s_power, 2);
         /* The question, then Power off, Restart and Cancel, then how to wake it. */
         assert(lv_obj_get_child_count(list) == 5);
-        assert(!strcmp(child_text(lv_obj_get_child(list, 1), 0), LV_SYMBOL_POWER "  Power off"));
-        assert(!strcmp(child_text(lv_obj_get_child(list, 2), 0), LV_SYMBOL_REFRESH "  Restart"));
-        assert(!strcmp(child_text(lv_obj_get_child(list, 3), 0), "Cancel"));
+        assert(!strcmp(child_text(lv_obj_get_child(list, 1), 0), T(LV_SYMBOL_POWER "  Power off")));
+        assert(!strcmp(child_text(lv_obj_get_child(list, 2), 0), T(LV_SYMBOL_REFRESH "  Restart")));
+        assert(!strcmp(child_text(lv_obj_get_child(list, 3), 0), T("Cancel")));
         const char *wake = child_text(list, (int)lv_obj_get_child_count(list) - 1);
-        assert(!strcmp(wake, "Tap the screen to turn it back on."));
+        assert(!strcmp(wake, muse_tr("Tap the screen to turn it back on.")));
     } else {
         on_wifi_other(NULL);
         check_entry();

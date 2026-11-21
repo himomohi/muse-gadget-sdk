@@ -32,6 +32,19 @@ The directory is gitignored, so your avatar stays on your machine. To go
 back to the default avatar, run `python3 tools/muse/avatar.py --restore default`
 (see below).
 
+The 1.75C profile also enables the locally maintained hamster renderer at
+`avatar/hamster/muse_pixel.c`. It preserves the procedural 64x64 rendering
+and state animations. An avatar in `components/muse/avatar/muse_pixel.c`
+still takes precedence. To preview the hamster's eight states, run:
+
+```sh
+python3 tools/muse/make_gifs.py --src avatar/hamster/muse_pixel.c /tmp/hamster-gifs
+```
+
+`avatar/hamster/hamster-cute.aseprite` is the current editable design anchor;
+`avatar/hamster/hamster.aseprite` retains the earlier design. The firmware
+uses the procedural C renderer rather than that image.
+
 ## The quick way
 
 Plug in the board (the S3 or AIPI Lite), then run:

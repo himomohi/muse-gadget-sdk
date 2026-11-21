@@ -432,6 +432,24 @@ menu "Muse"
             high. devices/sdkconfig.muse-esp-mosaico-camera turns it on with
             the sensors' settings.
 
+    config MUSE_AVATAR_HAMSTER
+        bool "Use the hamster avatar"
+        depends on MUSE_ENABLED && !MUSE_UI_FREEINK
+        default n
+        help
+            Use the animated 64x64 hamster renderer unless a custom avatar
+            exists in components/muse/avatar/muse_pixel.c.
+
+    config MUSE_AVATAR_ABYSSINIAN
+        bool "Use the Abyssinian kitten avatar"
+        depends on MUSE_ENABLED && !MUSE_UI_FREEINK
+        default n
+
+    config MUSE_DESK_TOOLS
+        bool "Clock, timer and device status in Settings"
+        depends on MUSE_BOARD_WAVESHARE_S3_175C
+        default y
+
     config MUSE_CJK_FONT
         bool "Show Chinese, Japanese and Korean in captions"
         depends on MUSE_ENABLED
@@ -445,9 +463,18 @@ menu "Muse"
             Takes about 1.2 MB of flash and no RAM. Without it those
             characters show as boxes.
 
+    config MUSE_LANGUAGE_KOREAN
+        bool
+        depends on MUSE_ENABLED && !MUSE_UI_FREEINK
+        select LV_USE_FONT_COMPRESSED
+        default n
+        help
+            Translate device interface text and use Korean Noto fonts. The
+            compact CJK fallback retains Japanese and Chinese glyphs.
+
     config MUSE_CJK_FONT_NOTO
         bool "Draw CJK captions with Noto Sans SC instead of Unifont"
-        depends on MUSE_CJK_FONT
+        depends on MUSE_CJK_FONT && !MUSE_LANGUAGE_KOREAN
         default n
         help
             Anti-aliased Noto Sans SC Medium at 16 px in place of Unifont's
@@ -491,11 +518,16 @@ menu "Muse"
             itself ("CAN'T REACH MUSE"). Muse's replies are in whatever
             language you speak to it, and the serial console stays in
             English for the tools that read it. The button menu and the
-            pairing card are translated; the touch boards' settings pages
-            are in Brazilian Portuguese only.
+            pairing card are translated. Korean and Brazilian Portuguese
+            also translate the touch boards' settings pages.
 
         config MUSE_UI_LANG_EN
             bool "English"
+
+        config MUSE_UI_LANG_KO
+            bool "Korean"
+            select MUSE_CJK_FONT
+            select MUSE_LANGUAGE_KOREAN
 
         config MUSE_UI_LANG_VI
             bool "Vietnamese"

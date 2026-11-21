@@ -21,6 +21,10 @@
 #include <string.h>
 
 #include "muse_text.h"
+#include "muse_locale.h"
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+#include "muse_locale_ui.h"
+#endif
 #include "sdkconfig.h"
 #if !CONFIG_MUSE_UI_FREEINK
 #include "lvgl.h"
@@ -33,14 +37,19 @@
  * a translation keeps its format conversions and status names their upper
  * case, and that every letter is one its fonts have. A language adds its
  * tables, the Montserrat sizes its letters need and a Kconfig choice. The
- * touch boards' settings pages (muse_settings_ui.c) are translated in
- * Brazilian Portuguese only; their text goes through muse_lang_menu.
+ * touch boards' settings pages use muse_lang_menu for Brazilian Portuguese
+ * and the Korean locale catalog for Korean.
  */
 typedef struct {
     const char *en, *text;
 } muse_lang_entry_t;
 
-#if CONFIG_MUSE_UI_LANG_VI || CONFIG_MUSE_UI_LANG_PT_BR
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+const char *muse_lang_status(const char *en) { return muse_tr(en); }
+const char *muse_lang_message(const char *en) { return muse_tr(en); }
+const char *muse_lang_menu(const char *en) { return muse_tr(en); }
+const lv_font_t *muse_lang_montserrat(const lv_font_t *font) { return muse_locale_font(font); }
+#elif CONFIG_MUSE_UI_LANG_VI || CONFIG_MUSE_UI_LANG_PT_BR
 #if CONFIG_MUSE_UI_LANG_VI
 /* Short names, upper case like the English: they head the screen. */
 static const muse_lang_entry_t STATUS[] = {
@@ -642,6 +651,9 @@ LV_FONT_DECLARE(muse_font_latin_16)
 
 const lv_font_t *muse_lang_label_font(const char *text, const lv_font_t *plain)
 {
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    return muse_locale_font(plain);
+#endif
 #if CONFIG_MUSE_LATIN_FONT
     if (muse_text_has_latin(text)) {
         return &muse_font_latin_16;

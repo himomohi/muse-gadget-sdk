@@ -30,6 +30,7 @@
 #include "bsp/touch.h"
 #include "driver/gpio.h"
 #include "esp_check.h"
+#include "esp_lcd_panel_commands.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_log.h"
 #include "esp_lv_adapter.h"
@@ -185,17 +186,33 @@ static void set_brightness(int pct)
     muse_lcd_bands_run(send_brightness, &level);
 }
 
-static void send_sleep(void *sleep)
+static void send_panel_command(void *arg)
 {
-    esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | ((*(bool *)sleep ? 0x10 : 0x11) << 8), NULL, 0);
+    int command = *(const int *)arg;
+    esp_err_t err = esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (command << 8), NULL, 0);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "panel command 0x%02x failed: %s", (unsigned)command, esp_err_to_name(err));
+    }
 }
 
-/* Plain SLPIN/SLPOUT over the QSPI command path. The driver's own sleep also
- * enters deep standby, whose wake pulses the reset line shared with touch. */
 static void panel_sleep(bool sleep)
 {
-    muse_lcd_bands_run(send_sleep, &sleep);
-    vTaskDelay(pdMS_TO_TICKS(120));   /* settle before the next command */
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_175C
+    /* 1.75C 패널의 표시를 명시적으로 끈 뒤 일반 절전에 진입한다. */
+    if (sleep) {
+        int command = LCD_CMD_DISPOFF;
+        muse_lcd_bands_run(send_panel_command, &command);
+    }
+#endif
+    int command = sleep ? LCD_CMD_SLPIN : LCD_CMD_SLPOUT;
+    muse_lcd_bands_run(send_panel_command, &command);
+    vTaskDelay(pdMS_TO_TICKS(120));
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_175C
+    if (!sleep) {
+        command = LCD_CMD_DISPON;
+        muse_lcd_bands_run(send_panel_command, &command);
+    }
+#endif
 }
 
 /*
