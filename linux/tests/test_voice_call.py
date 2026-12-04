@@ -63,17 +63,22 @@ async def source(*frames):
         yield pcm
 
 
-async def admit(vm, *, extra=(), ready=True, wrong_id=False, device_id="homelink-synthetic"):
+async def admit(vm, *, extra=(), ready=True, wrong_id=False, device_id="homelink-synthetic",
+                thread_id=None):
     request = await vm.next_frame()
     assert request.value.path.startswith("/voice/realtime?")
     assert not request.value.end_body
     frame = await vm.next_frame()
     assert frame.stream_id == request.stream_id and not frame.value.end_body
     start = json.loads(frame.value.data)
-    assert start["device"] == "mcu-wearable"
-    assert start["device_id"] == device_id
+    # The whole record: no device class, so Muse keeps a call's opening (#344).
+    expected = {"type": "hatch.voice.call.start", "call_id": start["call_id"],
+                "device_id": device_id, "call_media_type": "audio",
+                "proactive_greeting_enabled": False}
+    if thread_id:
+        expected["thread_id"] = thread_id
+    assert start == expected
     assert parse_qs(urlsplit(request.value.path).query) == {"call_id": [start["call_id"]]}
-    assert start["type"] == "hatch.voice.call.start"
     offer = await next_event(vm)
     assert offer == {"type": "hatch.voice.capability.offer", "end_call_stop": 1}
     records = [FIXTURE["events"][0]]
@@ -415,8 +420,8 @@ def test_voice_only_transport_preserves_running_service_for_same_identity():
                     await voice_session.wait_registered()
                 call = VoiceCall(voice_session, device_id=service._device.node_id)
                 task = asyncio.create_task(call.run(source(TONE), Output()))
-                # The very first request is voice admission, never link-control
-                # or link.register (which would steal the service's live slot).
+                # The very first request is voice admission, never the control
+                # stream or link.register (which would steal the service's live slot).
                 media, start = await admit(voice_vm, device_id=service._device.node_id)
                 await next_event(voice_vm)
                 await next_event(voice_vm)

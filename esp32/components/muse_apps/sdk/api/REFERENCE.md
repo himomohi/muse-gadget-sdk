@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.1 (draft)
+# Muse gadget apps API 1.2 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -36,7 +36,7 @@ The same on every gadget that runs apps.
 | `chat_text_bytes` | 4,096 | Text kept per chat message; longer messages are cut and marked. |
 | `text_bytes` | 4,096 | A text property or string argument. |
 | `read_bytes` | 65,536 | One file_read or state_load. |
-| `state_bytes` | 65,536 | All of one app's state files on the VM. |
+| `state_bytes` | 65,536 | A save is refused past this: one app's state files it saved or loaded since it started. |
 | `name_chars` | 32 | A state name: a-z, 0-9, '-', '_' and '.'. |
 | `log_line_bytes` | 200 | One sys_log line; longer ones are cut. |
 | `image_pixels` | 0 | Decoded images and canvases together: no more pixels than the screen has (0 here means the screen's own count). |
@@ -369,6 +369,18 @@ int32_t ui_scroll_to(int32_t obj, int32_t x, int32_t y, int32_t animate);
 Scrolls an object's content.
 - Errors: `ERR_HANDLE`
 - WAMR signature: `(iiii)i`
+
+#### `ui_roller_select`
+
+```c
+int32_t ui_roller_select(int32_t obj, int32_t selected, int32_t animate);
+```
+
+Selects a roller option, optionally scrolling to it. P_ANIM_DURATION sets the animation duration. P_SELECTED reports the target immediately. Setting P_SELECTED directly remains instantaneous.
+
+- `selected`: Option index, from zero.
+- Errors: `ERR_HANDLE`, `ERR_ARG`, `ERR_UNSUPPORTED`
+- WAMR signature: `(iii)i`
 
 #### `ui_scroll_to_view`
 

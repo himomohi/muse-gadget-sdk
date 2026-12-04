@@ -2,7 +2,7 @@
   "schema": 1,
   "title": "Muse gadget apps API",
   "module": "gadget",
-  "version": [1, 1],
+  "version": [1, 2],
   "status": "draft",
   "lvgl": "9.6",
   "doc": "What a WebAssembly app on a Muse gadget can call, the events it gets and the constants it uses. The firmware embeds its machine-readable projection and serves it in parts with app.api; gen_api.py makes the C header apps include, the reference, and the firmware's import table from it.",
@@ -93,7 +93,7 @@
     ["chat_text_bytes", 4096, "Text kept per chat message; longer messages are cut and marked."],
     ["text_bytes", 4096, "A text property or string argument."],
     ["read_bytes", 65536, "One file_read or state_load."],
-    ["state_bytes", 65536, "All of one app's state files on the VM."],
+    ["state_bytes", 65536, "A save is refused past this: one app's state files it saved or loaded since it started."],
     ["name_chars", 32, "A state name: a-z, 0-9, '-', '_' and '.'."],
     ["log_line_bytes", 200, "One sys_log line; longer ones are cut."],
     ["image_pixels", 0, "Decoded images and canvases together: no more pixels than the screen has (0 here means the screen's own count)."],
@@ -533,6 +533,18 @@
       "ret": ["result", ""],
       "errors": ["HANDLE"],
       "doc": "Scrolls an object's content."
+    },
+    {
+      "name": "ui_roller_select",
+      "group": "ui",
+      "args": [
+        ["obj", "handle", ""],
+        ["selected", "int", "Option index, from zero."],
+        ["animate", "bool", ""]
+      ],
+      "ret": ["result", ""],
+      "errors": ["HANDLE", "ARG", "UNSUPPORTED"],
+      "doc": "Selects a roller option, optionally scrolling to it. P_ANIM_DURATION sets the animation duration. P_SELECTED reports the target immediately. Setting P_SELECTED directly remains instantaneous."
     },
     {
       "name": "ui_scroll_to_view",

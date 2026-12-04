@@ -107,7 +107,7 @@ this component behind those guards too.
 
 ## API source and generated files
 
-API 1.1 is defined by [sdk/api/api.json](sdk/api/api.json). Its
+API 1.2 is defined by [sdk/api/api.json](sdk/api/api.json). Its
 [change rules](sdk/api/README.md) require stable ids and constant values;
 additions are minor versions, removals or incompatible changes are major.
 
@@ -141,7 +141,7 @@ exceeds the 192 KB accepted as one typed message (currently about 98 KB).
 
 An app imports only from `gadget`, exports `on_start`, and optionally
 `on_event`, `on_frame` and `on_stop`. The `gadget.manifest` custom section
-(`GADGET_MANIFEST()` in `sdk/gadget.h`) gives `api` ("1.0" or "1.1"), `name`
+(`GADGET_MANIFEST()` in `sdk/gadget.h`) gives `api` ("1.0", "1.1" or "1.2"), `name`
 (the folder name), `title`, `requires` and `uses`. Permissions are
 `chat.read`, `chat.send`, `files.home` and `files.gadget`. Device names in
 `requires`/`uses` control which devices the app can find; unmet requirements
@@ -149,7 +149,7 @@ refuse the app. Without a manifest an app has no permissions or devices.
 
 Apps live on the VM in `~/workspace/gadgets/apps/<name>/`; state goes in
 `~/workspace/gadgets/devices/<gadget>/state/<app>/`, which only the gadget
-writes. SDK examples live in `sdk/examples/`: hello, stopwatch, chat,
+writes. SDK examples live in `sdk/examples/`: hello, stopwatch, timer, chat,
 dashboard and canvas effects.
 `sdk/build.py` uses wasi-sdk or Zig's clang (`pip install ziglang`), checking
 imports and signatures against `api.capabilities.json`, exports and the manifest.
@@ -234,7 +234,8 @@ board-defined descriptors against well-known definitions.
 background task (PSRAM stack). It runs requests in order, using at most two
 of Link's three slots: a chat subscription plus another request. Requests
 carry `x-request-id` and `x-app-id`; refusals log status and the start of the
-body. State files are written whole in one request. Chat holds eight
+body. State files are written whole in one multipart `POST /fs/upload`, the
+gadget's write route (`/fs/write` is the owner's). Chat holds eight
 messages (about 70 KB of the budget), with one unread `CHAT_TEXT` at a time.
 
 Installed apps use the 2 MB `apps` LittleFS partition, up to 24 apps. Each
@@ -243,7 +244,8 @@ replaced by rename. Names/icons/colours default from the manifest, with
 optional install overrides and a SHA-256 check. Installed VM folders are
 assumed to be `workspace/gadgets/apps/<id>/`. Unpairing removes all apps.
 
-The 4 MB `files` partition follows `apps`. `files.put` streams VM files up
+The 4 MB `files` partition follows `apps` (the BLE offline clips' `mg_queue`
+takes the rest of the 16 MB after it). `files.put` streams VM files up
 to 3 MB into flash, hashes them and optionally checks the requested SHA-256.
 `files.list` and `files.remove` manage them. Apps read paths starting with
 `/` through `file_read` and `ui_image_load`, with `files.gadget` permission,
@@ -253,7 +255,11 @@ on during flash operations, otherwise internal RAM. Unpairing wipes files.
 
 Both partitions are in every 16 MB Muse table, even without apps: OTA keeps
 the installed table. A board with an older table keeps apps in memory until
-restart and has no file storage; 8 MB tables have neither partition.
+restart and has no file storage; 8 MB tables have neither partition. So every
+build wipes both when the gadget changes hands, apps or not
+(`main/owner_data.c`): without apps they are erased raw, and the store's
+`forget` mark stays in NVS until they are blank, so an apps image flashed
+meanwhile wipes them before showing either.
 
 ## Commands and bench tools
 
@@ -282,7 +288,8 @@ install, with `--id`, `--name`, `--icon`, `--color` overrides. `--run ID`,
 `--remove ID`, `--list`, `--launcher` and `--key` drive the remaining app
 controls. `--files`, `--file-put PATH`, `--file-upload FILE` (USB up to
 256 KB), `--file-remove NAME` drive files. `--put PATH APP` writes to the
-VM with gadget credentials. `--stop`, `--status`, `--logs`, `--api`
+VM with gadget credentials (`POST /fs/upload`), only in an app's folder
+(`workspace/gadgets/apps/<name>/`). `--stop`, `--status`, `--logs`, `--api`
 (`--out api.capabilities.json` for `build.py --capabilities`) and `--event TYPE,A,B` support
 bench checks. `include/muse_apps.h` lists console lines, including
 `app.press=talk|second,down|up` for simulated button edges.
@@ -298,7 +305,7 @@ python3 -m unittest tests.test_wasm_apps tests.test_app_api \
 ```
 
 These check generated API/header consistency, examples, rejected modules,
-module wiring, memory placement and accounting, capability descriptors,
+memory placement and the budget, capability descriptors,
 chat parsing/storage, catalog/files (with sanitizers) and guide freshness.
 Check skipped tests: app compilation is skipped without a WASM compiler.
 

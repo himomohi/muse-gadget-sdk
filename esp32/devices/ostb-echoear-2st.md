@@ -100,6 +100,9 @@ when several native USB boards are attached, pass the intended port explicitly.
   code on the phone. When the app asks for device confirmation, explicitly
   press the screen; confirmation goes through the existing input handler.
 - Once paired, hold the screen microphone to record, then release it to send.
+  For native Wi-Fi realtime voice (`CONFIG_MUSE_REALTIME_VOICE=y`), tap the
+  on-screen microphone once when the board is awake and the session is ready.
+  Once connected, speak hands-free and tap the microphone again to hang up.
   Settings use the touch screen. There is no physical talk or menu button.
 - Use the physical bottom button for power. There's no software power-off,
   so Settings has no Power off option.
@@ -112,8 +115,9 @@ These commands access hardware; the first enters the ROM loader and resets
 the device. Replace `PORT` and use a private backup path:
 
 ```sh
-python -m esptool --chip esp32s3 -p PORT --after no-reset read-flash 0 0x1000000 echoear-original.bin
-python -m esptool --chip esp32s3 -p PORT --before no-reset --after no-reset verify-flash 0 echoear-original.bin
+BK=~/.local/share/muse-gadgets/backups && install -d -m 700 "$BK"   # flash backups: 0600 in a 0700 directory
+(umask 077; python -m esptool --chip esp32s3 -p PORT --after no-reset read-flash 0 0x1000000 "$BK/echoear-original.bin")
+python -m esptool --chip esp32s3 -p PORT --before no-reset --after no-reset verify-flash 0 "$BK/echoear-original.bin"
 ```
 
 Keep the device in the loader between reading and verifying: do not power-cycle,
@@ -138,7 +142,7 @@ simulator built with warnings treated as errors and passed its headless CTest.
 The focused host test exercises touch packet bounds, press/release/lost-touch
 callbacks, rapid taps, and pairing confirmation without recording.
 
-The final port was tested on the measured unit at `066f9a1`: it pairs with
+The final port was tested on the measured unit: it pairs with
 the Muse app (touch to confirm), touch lines up with the screen, recording
 and playback work, it sleeps and wakes on touch, and it reconnects. The
 home-network tunnel, image delivery and OTA are configured but weren't

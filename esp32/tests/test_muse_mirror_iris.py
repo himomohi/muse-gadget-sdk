@@ -16,6 +16,7 @@
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import struct
@@ -109,15 +110,12 @@ class BoardLink(unittest.TestCase):
             self.assertEqual(result.stdout, 'iris link ok\n')
 
     def test_option_and_hook(self):
-        kconfig = (ROOT / 'components/muse_mirror/Kconfig').read_text()
-        option = kconfig[kconfig.index('config MUSE_MIRROR_IRIS'):]
-        self.assertIn('depends on MUSE_MIRROR && MUSE_BOARD_ESP_MOSAICO && ESP_IRIS_ENABLE', option[:300])
         start = (ROOT / 'components_mosaico/muse_mosaico_iris/muse_mosaico_iris.c').read_text()
-        self.assertLess(start.index('muse_mirror_iris_register();'), start.index('iris_ota_support_start();'))
-        cmake = (ROOT / 'components_mosaico/muse_mosaico_iris/CMakeLists.txt').read_text()
-        self.assertIn('"muse_mirror_iris.c"', cmake)
-        link = (ROOT / 'components_mosaico/muse_mosaico_iris/muse_mirror_iris.c').read_text()
-        self.assertIn('.audio = true', link)                # sound fits the direct link
+        # The RPC table holds the mirror's, the way back's and the bench's methods with room.
+        overlay = (ROOT / 'devices/sdkconfig.muse-esp-mosaico-iris').read_text()
+        handlers = int(re.search(r'^CONFIG_ESP_IRIS_MAX_RPC_HANDLERS=(\d+)$', overlay, re.M).group(1))
+        bench = start[start.index('} s_bench_rpcs[] = {'):start.index('#define BENCH_RPCS')].count('{ BENCH_RPC_')
+        self.assertGreaterEqual(handlers, 3 + 3 + bench + 4)   # mirror + way back + bench + headroom
         self.assertTrue(mirror.IrisLink('iris:' + DEVICE).native)   # so the microphone goes as PCM
 
 

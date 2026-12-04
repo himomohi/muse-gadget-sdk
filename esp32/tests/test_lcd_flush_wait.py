@@ -43,6 +43,15 @@ HARNESS = r'''
 #define portENTER_CRITICAL_SAFE(p) ((void)(p))
 #define portEXIT_CRITICAL_SAFE(p) ((void)(p))
 #define portYIELD_FROM_ISR() (++yields)
+#define PIECE_SETTLE_MS 2
+#define PIECE_WAIT_MS 100
+#define SEND_AT(what) ((void)(what))
+static const char *TAG = "lcd";
+static inline void fake_log(const char *tag, const char *fmt, ...) { (void)tag; (void)fmt; }
+#define ESP_LOGE(...) fake_log(__VA_ARGS__)
+#define ESP_LOGW(...) fake_log(__VA_ARGS__)
+#define vTaskDelay(ticks) ((void)(ticks))
+typedef unsigned UBaseType_t;
 typedef int BaseType_t;
 typedef int esp_err_t;
 typedef int lv_display_t;
@@ -58,9 +67,10 @@ static lv_display_t *s_disp=&display;
 static void *s_panel, *s_bands;
 static void (*s_call)(void *);
 static void *s_call_arg;
-static bool s_band_busy;
-static int s_chunks_out, s_lock, yields, ready, pending, queued, reject, fail_at, draws, waits;
-static int64_t s_band_end;
+static bool s_band_busy, s_settling, s_band_out, s_redraw;
+static int s_chunks_out, s_owed, s_lock, yields, ready, pending, queued, reject, fail_at, draws, waits;
+static uint32_t s_lost_pieces, s_writes;
+static int64_t s_band_end, s_piece_end;
 static size_t s_chunk_bytes=16;
 static uint8_t a[16],b[16],pixels[48];
 static uint8_t *s_chunk[2]={a,b};
@@ -69,6 +79,7 @@ static jmp_buf stopped;
 static void run_sender(void);
 static bool on_chunk_sent(esp_lcd_panel_io_handle_t,esp_lcd_panel_io_event_data_t*,void*);
 static void complete(void) { assert(pending); pending=0; on_chunk_sent(NULL,NULL,NULL); }
+static UBaseType_t uxSemaphoreGetCount(sem_t *s) { return (UBaseType_t)s->count; }
 static int xSemaphoreGive(sem_t *s) { assert(s->count<s->max); ++s->count; return pdTRUE; }
 static int xSemaphoreGiveFromISR(sem_t *s,BaseType_t *w) {
     *w=pdTRUE; return xSemaphoreGive(s);
@@ -148,9 +159,11 @@ class LcdFlushWait(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         source = SOURCE.read_text()
-        names = ("chunk_done", "on_chunk_sent", "wire_idle", "queue_band", "wait_band", "band_failed", "send_bands")
+        names = ("chunk_done", "on_chunk_sent", "band_failed", "piece_lost", "take_chunk",
+                 "wire_idle", "queue_band", "wait_band", "send_band_pieces", "send_band", "send_bands")
         c = Path(cls.tmp.name) / "flush.c"
-        c.write_text(HARNESS.replace("__FUNCTIONS__", "\n".join(function(source, n) for n in names)))
+        proto = "static void send_band_pieces(const band_t *b, int *k);\n"
+        c.write_text(HARNESS.replace("__FUNCTIONS__", proto + "\n".join(function(source, n) for n in names)))
         cls.exe = Path(cls.tmp.name) / "flush"
         subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-std=c11", "-O2", "-Wall", "-Werror",
                         "-Wno-unused-parameter", str(c), "-o", str(cls.exe)], check=True, capture_output=True)
@@ -168,6 +181,6 @@ class LcdFlushWait(unittest.TestCase):
 
     def test_wait_callback_is_installed(self):
         source = SOURCE.read_text()
-        self.assertIn("lv_display_set_flush_wait_cb(s_disp, wait_band)", source)
+        self.assertIn("lv_display_set_flush_wait_cb(s_disp, flush_wait)", source)
         self.assertIn("s_band_done = xSemaphoreCreateBinary()", source)
         self.assertIn("!s_band_done", source)

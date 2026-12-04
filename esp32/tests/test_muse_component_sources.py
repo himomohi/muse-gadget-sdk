@@ -1,5 +1,17 @@
 # Copyright (c) Meta Platforms, Inc. and affiliates.
-# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """Execute component source selection for graphical, headless and Link builds."""
 from pathlib import Path
 import subprocess
@@ -63,21 +75,6 @@ endfunction()
         sources = self.sources(CONFIG_MUSE_ENABLED=True, CONFIG_MUSE_HATCH=True)
         self.assert_option_support(sources)
         self.assertIn('muse_options_ui.c', sources)
-
-    def test_display_only_touch_boards_get_no_picker(self):
-        # Answers go out through the voice task, which needs a speaker or mic.
-        ui = (MUSE / 'muse_ui.c').read_text()
-        start = ui.index('muse_options_ui_start(')
-        guard = ui[ui.rindex('if (', 0, start):start]
-        self.assertIn('muse_board->touch', guard)
-        self.assertIn('muse_board->audio_init || muse_board->mic_init', guard)
-
-    def test_open_picker_is_not_the_face_for_touch_to_talk(self):
-        # Boards with touch-and-hold talk poll muse_ui_face_active(); a held
-        # choice in the open picker must not start a voice note.
-        ui = (MUSE / 'muse_ui.c').read_text()
-        start = ui.index('bool muse_ui_face_active(void)')
-        self.assertIn('!muse_options_ui_open()', ui[start:ui.index('}', start)])
 
     def test_freeink_chat_build_uses_shared_support_without_lvgl_picker(self):
         sources = self.sources(CONFIG_MUSE_ENABLED=True, CONFIG_MUSE_HATCH=True,

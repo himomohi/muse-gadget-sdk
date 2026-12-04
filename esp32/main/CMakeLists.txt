@@ -28,8 +28,9 @@ set(GADGET_SRCS
     "wifi_known.c"
     "identity.c"
     "token_fp.c"
-    "sdk_token_console.c"
     "config_store.c"
+    "device_key.c"
+    "owner_data.c"
     "vm_api.c"
     "diagnostic_log.c"
     "link_events.c"
@@ -38,10 +39,16 @@ set(GADGET_SRCS
     "bug_report.c"
     "ota.c"
     "image_fetch.c"
+    "session_image.c"
+    "mg_face.c"
+    "mg_face_core.c"
+    "mg_face_jpeg.c"
+    "session_image_core.c"
     "../avatar/happy_anim.c"
     "pixel_font.c"
     "button.c"
     "tunnel_netif.c"
+    "tunnel_relay.c"
     "net_discovery.c"
     "noise_control.cpp"
     "noise_tunnel.cpp"
@@ -52,18 +59,26 @@ set(GADGET_SRCS
     "ble_relay.c"
 )
 
+if(CONFIG_GADGET_SDK_TOKEN_CONSOLE)
+    list(APPEND GADGET_SRCS "sdk_token_console.c")
+endif()
+
 set(GADGET_REQUIRES
     nvs_flash
     network_proxy
+    muse_restart
+    secure_random
     esp_wifi
     esp_event
     esp_netif
     esp_http_client
     esp_https_ota
     app_update
+    bootloader_support   # otadata entries (commit_pending_image)
     esp_app_format
     esp-tls
     noise_core
+    noise_device_key_auth
     product_info
     bt
     esp_psram
@@ -81,6 +96,8 @@ set(GADGET_REQUIRES
     mbedtls
     efuse
     muse
+    muse_gadget_ble
+    muse_image_id
     # WebAssembly apps (CONFIG_MUSE_WASM_APPS); without them it builds nothing.
     muse_apps
     # The M5Stack CoreMatrix's board support; it builds nothing on other boards.
@@ -93,6 +110,25 @@ set(GADGET_REQUIRES
 
 if(CONFIG_MUSE_AVATAR_SYNC)
     list(APPEND GADGET_SRCS "avatar_sync.c")
+    if(CONFIG_MUSE_PIXEL_AVATAR)
+        list(APPEND GADGET_SRCS "pixel_avatar.c")
+    endif()
+endif()
+
+# A product component can add control commands, not replace the shared OTA
+# engine or setup/rollback integration. Validate the complete selection during
+# early requirements expansion too, before component registration returns.
+idf_build_get_property(control_component PRODUCT_CONTROL_COMPONENT)
+idf_build_get_property(control_header PRODUCT_CONTROL_EXTENSION_HEADER)
+idf_build_get_property(control_impl PRODUCT_CONTROL_EXTENSION_IMPL)
+if(control_component OR control_header OR control_impl)
+    if(NOT control_component OR NOT control_header OR NOT control_impl)
+        message(FATAL_ERROR "Product control extension requires COMPONENT, HEADER and IMPL together")
+    endif()
+    if(NOT control_component MATCHES "^[A-Za-z0-9_]+$" OR control_component STREQUAL "main")
+        message(FATAL_ERROR "PRODUCT_CONTROL_COMPONENT must name one external component")
+    endif()
+    list(APPEND GADGET_REQUIRES ${control_component})
 endif()
 
 # E-paper has its own status screen in place of led_status.c, with
@@ -100,6 +136,9 @@ endif()
 # the board supplies as an esp_lcd panel.
 if(CONFIG_HOMEHUB_LED_MATRIX)
     list(APPEND GADGET_SRCS "matrix_status.c")
+elseif(CONFIG_HOMEHUB_LED_BACKEND_OLIGHKER_AIO_01_EPD420_4C)
+    list(APPEND GADGET_SRCS "boards/olighker-esp32-aio-01-epd420-4c-muse/status.c"
+                           "boards/olighker-esp32-aio-01-epd420-4c-muse/jd79668.c")
 elseif(CONFIG_HOMEHUB_LED_BACKEND_RETERMINAL_UC8179)
     list(APPEND GADGET_SRCS "epaper_status.c" "epd_uc8179.c" "reterminal_battery.c")
 elseif(CONFIG_HOMEHUB_LED_BACKEND_RETERMINAL_SPECTRA6)
@@ -118,6 +157,18 @@ endif()
 
 if(CONFIG_MUSE_ENABLED)
     list(APPEND GADGET_SRCS "muse_glue.c")
+endif()
+
+if(CONFIG_HOMEHUB_ERROR_REPORT)
+    list(APPEND GADGET_SRCS "error_report.c")
+endif()
+
+if(CONFIG_MUSE_GADGET_BLE_AUDIO)
+    list(APPEND GADGET_SRCS "mg_glue.c")
+endif()
+
+if(CONFIG_MUSE_GATT_DBHASH)
+    list(APPEND GADGET_SRCS "gatt_dbhash.c" "gatt_dbhash_core.c")
 endif()
 
 # image_fetch.c: the P4 has no JPEG decoder in ROM, so it uses the peripheral.
@@ -161,10 +212,20 @@ if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
     # 비실시간 제어·페어링 코드를 줄여 기존 4 MiB 앱 슬롯에 서명 이미지를 담는다.
     set_source_files_properties(
         "link_pairing.c" "app.c" "muse_glue.c" "ble_server.c" "ble_commands.c"
-        "ble_relay.c" "vm_api.c" "wifi_mgr.c" "wifi_known.c" "ota.c"
+        "ble_coex.c" "ble_basic.c" "ble_central.c" "ble_client.c"
+        "ble_relay.c" "vm_api.c" "vm_connect.c" "wifi_mgr.c" "wifi_known.c" "ota.c"
         "net_discovery.c" "noise_control.cpp" "noise_tunnel.cpp"
         "image_fetch.c" "bug_report.c" "config_store.c"
+        "device_key.c" "owner_data.c" "tunnel_relay.c" "tunnel_netif.c"
+        "identity.c" "token_fp.c" "diagnostic_log.c" "link_events.c" "link_probe.c"
+        "stack_monitor.c" "session_image.c" "session_image_core.c"
+        "mg_face.c" "mg_face_core.c" "mg_face_jpeg.c"
+        "pairing_signer_policy.c" "pairing_transcript.c" "factory_test.c"
+        "button.c" "led_status.c" "pixel_font.c"
         PROPERTIES COMPILE_OPTIONS "-Os")
+    if(CONFIG_HOMEHUB_ERROR_REPORT)
+        set_source_files_properties("error_report.c" PROPERTIES COMPILE_OPTIONS "-Os")
+    endif()
 endif()
 
 idf_component_register(
@@ -174,11 +235,94 @@ idf_component_register(
     REQUIRES ${GADGET_REQUIRES}
 )
 
+# Apply only to main; the selected component exports the include directories.
+if(control_component)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE
+        "PRODUCT_CONTROL_EXTENSION_HEADER=\"${control_header}\""
+        "PRODUCT_CONTROL_EXTENSION_IMPL=\"${control_impl}\"")
+endif()
+
 # device.guide's Markdown, embedded as muse_device_guide_md (NUL-terminated).
 include("${CMAKE_CURRENT_LIST_DIR}/../cmake/device_guide.cmake")
 idf_build_get_property(gadget_project_dir PROJECT_DIR)
 muse_device_guide_assemble("${CMAKE_CURRENT_BINARY_DIR}/muse_device_guide.md" "${gadget_project_dir}")
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_BINARY_DIR}/muse_device_guide.md" TEXT)
+if(CONFIG_HOMEHUB_LED_BACKEND_OLIGHKER_AIO_01_EPD420_4C)
+    target_add_binary_data(${COMPONENT_LIB}
+        "boards/olighker-esp32-aio-01-epd420-4c-muse/epd420_cjk.bin" BINARY)
+endif()
+
+# Two of lwIP's compile-time defaults and an input check, for the tunnel.
+# ESP-IDF has no option for these, so they're compiled into its lwIP; that
+# leans on its sources, so each applies on ESP-IDF v6.0.x only, while lwIP
+# still lets it be overridden (or still calls the input hook before NAPT).
+# Elsewhere the build warns and lwIP keeps its own.
+if(CONFIG_HOMEHUB_TUNNEL)
+    set(lwip_inc "${IDF_PATH}/components/lwip/lwip/src/include/lwip")
+    set(idf_ver "${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}.${IDF_VERSION_PATCH}")
+    set(napt_udp_default "")
+    set(arp_table_default "")
+    set(napt_input_hook "")
+    if(NOT idf_ver VERSION_LESS 6.0 AND idf_ver VERSION_LESS 6.1)
+        if(EXISTS "${lwip_inc}/lwip_napt.h")
+            file(STRINGS "${lwip_inc}/lwip_napt.h" napt_udp_default
+                 REGEX "^#ifndef IP_NAPT_TIMEOUT_MS_UDP")
+        endif()
+        if(EXISTS "${lwip_inc}/opt.h")
+            file(STRINGS "${lwip_inc}/opt.h" arp_table_default
+                 REGEX "^#if !defined ARP_TABLE_SIZE")
+        endif()
+        set(ip4_c "${IDF_PATH}/components/lwip/lwip/src/core/ipv4/ip4.c")
+        if(EXISTS "${ip4_c}")
+            file(READ "${ip4_c}" ip4_src)
+            string(FIND "${ip4_src}" "LWIP_HOOK_IP4_INPUT(p, inp)" hook_at)
+            string(FIND "${ip4_src}" "ip_napt_recv(p, iphdr)" napt_at)
+            if(hook_at GREATER -1 AND napt_at GREATER hook_at)
+                set(napt_input_hook TRUE)
+            endif()
+        endif()
+    endif()
+    idf_component_get_property(lwip_lib lwip COMPONENT_LIB)
+    # NAPT keeps idle UDP mappings for IP_NAPT_TIMEOUT_MS_UDP, 2 s unless
+    # defined; only ip4_napt.c reads it. A live mapping is what lets a short
+    # packet reach NAPT's rewrite, so the longer time comes only with the
+    # input check below.
+    if(napt_udp_default AND napt_input_hook)
+        math(EXPR napt_udp_ms "${CONFIG_HOMEHUB_TUNNEL_UDP_IDLE_S} * 1000")
+        target_compile_definitions(${lwip_lib} PRIVATE "IP_NAPT_TIMEOUT_MS_UDP=${napt_udp_ms}")
+    elseif(NOT CMAKE_BUILD_EARLY_EXPANSION)
+        message(WARNING "HOMEHUB_TUNNEL_UDP_IDLE_S needs ESP-IDF v6.0.x's lwIP and the NAPT "
+                        "input check (this is v${idf_ver}): NAPT keeps lwIP's 2 s for idle UDP")
+    endif()
+    # 64 ARP entries, not lwIP's 10 (24 bytes each): device.discover's sweep
+    # reads replies from the table, and a full one overwrites replies not yet
+    # read (entries age in whole seconds). NAPT to many LAN hosts re-resolves
+    # less too. Below 0x80, so struct netif keeps its layout; main reads the
+    # table (net_discovery.c), so it gets the same size.
+    if(arp_table_default)
+        target_compile_definitions(${lwip_lib} PRIVATE "ARP_TABLE_SIZE=64")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE "ARP_TABLE_SIZE=64")
+    elseif(NOT CMAKE_BUILD_EARLY_EXPANSION)
+        message(WARNING "The 64-entry ARP table is checked on ESP-IDF v6.0.x only "
+                        "(this is v${idf_ver}): device.discover's ARP sweep may miss replies")
+    endif()
+    # NAPT rewrites a packet to the station before lwIP checks its TCP, UDP or
+    # ICMP header is there, and lwIP routes LAN packets for the tunnel's subnet
+    # to the VM; lwip_hooks/tunnel_napt_guard.h drops both first, from the
+    # input hook lwIP calls before NAPT, with TCP for a TCP forward from outside
+    # the home network.
+    if(napt_input_hook)
+        target_compile_definitions(${lwip_lib} PRIVATE
+            "ESP_IDF_LWIP_HOOK_FILENAME=\"tunnel_napt_guard.h\"")
+        target_include_directories(${lwip_lib} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/lwip_hooks")
+        # TCP forwards wait for it (tunnel_relay.c).
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE "HOMEHUB_NAPT_INPUT_GUARD=1")
+    elseif(NOT CMAKE_BUILD_EARLY_EXPANSION)
+        message(WARNING "The NAPT input check is verified on ESP-IDF v6.0.x only "
+                        "(this is v${idf_ver}): short packets to the station reach NAPT unchecked, "
+                        "LAN packets for the tunnel's subnet reach the VM, and idle UDP keeps 2 s")
+    endif()
+endif()
 
 # fast_gcm.c takes over ESP-IDF's one-shot AES-GCM entry points (PSA's AES-GCM
 # driver calls them across archives, so the linker can redirect them).
@@ -190,6 +334,15 @@ if(CONFIG_HOMEHUB_FAST_GCM)
         "-Wl,--wrap=esp_aes_gcm_auth_decrypt"
         "-Wl,-u,__wrap_esp_aes_gcm_crypt_and_tag"
         "-Wl,-u,__wrap_esp_aes_gcm_auth_decrypt")
+endif()
+
+# error_report.c records the fault in retained RAM before ESP-IDF's panic
+# handler prints and resets.
+if(CONFIG_HOMEHUB_ERROR_REPORT)
+    # error_report.c notes the fault from muse_restart's panic wrapper
+    # (muse_crashrec_panic_hook): a second --wrap=esp_panic_handler would
+    # define the wrapper twice.
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,-u,muse_crashrec_panic_hook")
 endif()
 
 # ble_coex.c sits between the BLE controller and the coexistence scheduler

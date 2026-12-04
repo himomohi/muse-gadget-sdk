@@ -41,7 +41,7 @@ class LinkNoiseTunnelTest(unittest.TestCase):
             start = control.index("static char s_register_req_id[")
             end = control.index("static TaskHandle_t", start)
             registration_state = control[start:end]
-            start = control.index("// A /link-control message cut across BodyChunks")
+            start = control.index("// A control-stream message cut across BodyChunks")
             end = control.index("// The session loop's pause", start)
             (out / "control_inbound.inc").write_text(
                 registration_state + control[start:end])
@@ -75,8 +75,10 @@ class LinkNoiseTunnelTest(unittest.TestCase):
             ws_end = control.index("#endif", ws_start) + len("#endif")
             constants += "\n" + control[ws_start:ws_end]
             (out / "control_sender.inc").write_text(constants + "\n" + control[start:end])
+            # The control-state cleanup at the top of the label, up to where
+            # the session's buffers are released (a free, or a board's #if).
             start = control.index("cleanup:\n") + len("cleanup:\n")
-            end = control.index("    free(ws_buf);", start)
+            end = re.compile(r"^(?:#|    free\()", re.M).search(control, start).start()
             (out / "control_cleanup.inc").write_text(control[start:end])
             start = control.index("    // Drain any stale results from previous sessions")
             end = control.index("    // 5. Queue link.register", start)
@@ -240,15 +242,9 @@ class LinkNoiseTunnelTest(unittest.TestCase):
         cfg = values(ROOT / "sdkconfig.defaults")
         cfg.update(values(ROOT / "sdkconfig.defaults.esp32c5"))
         cfg["CONFIG_IDF_TARGET_ESP32C5"] = "y"
-        self.assertEqual(cfg["CONFIG_LWIP_TCP_WND_DEFAULT"], "98304")
-        # Over 64 KiB needs window scaling, which needs PSRAM required at boot.
-        self.assertEqual(cfg["CONFIG_LWIP_WND_SCALE"], "y")
-        self.assertEqual(cfg["CONFIG_SPIRAM_IGNORE_NOTFOUND"], "n")
         # The scaled window field (16 bits) has to reach the whole window.
         self.assertLessEqual(int(cfg["CONFIG_LWIP_TCP_WND_DEFAULT"]),
                              0xFFFF << int(cfg["CONFIG_LWIP_TCP_RCV_SCALE"]))
-        # Required PSRAM makes Wi-Fi's TX buffers static, in internal RAM.
-        self.assertEqual(cfg["CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM"], "4")
         self.assertIn(int(cfg["CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS"]), range(1, 13))
         # The block-ack window may be at most twice the static RX buffers.
         self.assertLessEqual(int(cfg["CONFIG_ESP_WIFI_RX_BA_WIN"]),

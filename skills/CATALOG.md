@@ -1,6 +1,6 @@
 # Skill Catalog
 
-61 active skills: 59 device/family skills, one shared Google Cast skill, and one Linux wake-word setup skill.
+65 active skills: 63 device/family skills, one shared Google Cast skill, and one Linux wake-word setup skill.
 Use the matching device skill for model compatibility, setup, safety and supported operations.
 
 ## Gadget setup
@@ -57,6 +57,7 @@ Use the matching device skill for model compatibility, setup, safety and support
 - [Moonraker 3D printers](gadget-moonraker-3d-printers/SKILL.md) — existing-service status and print/job controls.
 - [Bambu Lab printers](gadget-bambu-lab-printers/SKILL.md) — local status, filament, P2S chamber-camera snapshots and monitoring, and owner-approved prints in Developer Mode.
 - [HomeWhiz laundry](gadget-homewhiz-laundry/SKILL.md) — cloud only; needs internet and a HomeWhiz account: washer and dryer cycle state, read-only.
+- [Pentair IntelliCenter](gadget-pentair-intellicenter/SKILL.md) — read-only pool and spa status over the controller's local TCP interface: temperatures, heating, pumps, freeze protection and chemistry.
 - [VeSync purifiers](gadget-vesync-purifier/SKILL.md) — cloud only; needs internet and a VeSync account: Levoit purifier power, mode, fan level and filter life, guarded per exact model.
 
 ## Vacuums
@@ -75,6 +76,7 @@ Use the matching device skill for model compatibility, setup, safety and support
 - [ESPHome devices](gadget-esphome-devices/SKILL.md) — entities exposed by installed firmware.
 - [Tuya Wi-Fi devices](gadget-tuya-wifi-devices/SKILL.md) — confirmed local protocol, keys and datapoint map.
 - [Ecowitt gateways](gadget-ecowitt-gateways/SKILL.md) — read-only live weather from the user's own station.
+- [WeatherXM WG1200](gadget-weatherxm-wg1200/SKILL.md) — outdoor LoRa weather telemetry, indoor pressure, sky-camera checks and 480x480 display cards.
 - [Tuya cloud devices](gadget-tuya-cloud-devices/SKILL.md) — cloud only; needs internet and a Tuya end-user API key: status, confirmed control, weather, stats and snapshots.
 - [SinricPro cloud devices](gadget-sinricpro-cloud-devices/SKILL.md) — cloud only; needs internet and a SinricPro API key: state, actions, scenes and schedules.
 
@@ -82,8 +84,10 @@ Use the matching device skill for model compatibility, setup, safety and support
 
 - [NUT UPS](gadget-nut-ups/SKILL.md) — read-only UPS and battery status from a Network UPS Tools upsd server, using upsc on a Linux gadget.
 - [UniFi Network consoles](gadget-unifi-network-consoles/SKILL.md) — local inventory and status.
+- [UPnP internet gateways](gadget-upnp-internet-gateways/SKILL.md) — read-only WAN link status, connection uptime and traffic counters from a router with UPnP turned on.
 - [Wyze RTSP cameras](gadget-wyze-rtsp-cameras/SKILL.md) — viewing/capture with compatible legacy firmware already installed.
 - [yi-hack cameras](gadget-yi-hack-cameras/SKILL.md) — snapshots/TCP streams with compatible firmware already installed.
+- [Thingino cameras](gadget-thingino-cameras/SKILL.md) — HTTP snapshots or TCP RTSP frames from cameras already running Thingino firmware.
 
 ## Vehicles and climate
 
