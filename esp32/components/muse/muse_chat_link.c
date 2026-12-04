@@ -830,7 +830,7 @@ bool muse_hatch_ready(void)
     return s_events && muse_link_hatch_linked() && muse_wifi_connected() && muse_link_req_ready();
 }
 
-void muse_hatch_turn_begin(void)
+void muse_hatch_turn_begin_sized(size_t pcm_bytes)
 {
     end_turn();
     xQueueReset(s_events);
@@ -851,9 +851,14 @@ void muse_hatch_turn_begin(void)
         fail("CAN'T REACH MUSE");
         return;
     }
-    muse_hatch_wav_header(s_turn.stage, MIC_RATE);
+    muse_hatch_wav_header_sized(s_turn.stage, MIC_RATE, (uint32_t)pcm_bytes);
     s_turn.stage_len = MUSE_HATCH_WAV_HEADER;
     s_turn.phase = T_TALKING;
+}
+
+void muse_hatch_turn_begin(void)
+{
+    muse_hatch_turn_begin_sized(0);
 }
 
 void muse_hatch_turn_audio(const int16_t *pcm, size_t frames)

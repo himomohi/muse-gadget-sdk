@@ -148,9 +148,11 @@ static inline size_t muse_note_head(char *out, size_t cap, const char *node)
 /* Whether `data` is `len` bytes of base64 for a JPEG (muse_chat_image.c). */
 bool muse_chat_is_jpeg_base64(const char *data, size_t len);
 
-/* Voice note helpers (muse_chat_text.c). The note's length isn't known until
- * the release, so the WAV header gives the streaming "unknown" size. */
+/* Voice note helpers (muse_chat_text.c). Streaming notes pass data_bytes == 0,
+ * which writes the "unknown" 0xFFFFFFFF RIFF/data sizes; callers that already
+ * know the PCM byte length pass it to muse_hatch_wav_header_sized(). */
 void muse_hatch_wav_header(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate);
+void muse_hatch_wav_header_sized(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate, uint32_t data_bytes);
 /* Writes 4 characters per 3 bytes of `in`, padded; returns the length. */
 size_t muse_hatch_base64(const uint8_t *in, size_t n, char *out);
 

@@ -162,6 +162,17 @@ class VoiceNoteHelpers(unittest.TestCase):
             self.assertEqual(header, riff_header(rate), rate)
             self.assertEqual(struct.unpack_from('<II', header, 24), (rate, rate * 2), rate)
 
+    def test_sized_wav_header_carries_exact_lengths(self):
+        pcm = pcm_bytes(2 * 3200, 7)
+        header = self.run_harness('header_sized', '16000', str(len(pcm)))
+        self.assertEqual(struct.unpack_from('<I', header, 4)[0], 36 + len(pcm))
+        self.assertEqual(struct.unpack_from('<I', header, 40)[0], len(pcm))
+        with wave.open(io.BytesIO(header + pcm)) as w:
+            self.assertEqual((w.getnchannels(), w.getsampwidth(), w.getframerate()), (1, 2, 16000))
+            self.assertEqual(w.getnframes(), len(pcm) // 2)
+            self.assertEqual(w.readframes(10 ** 6), pcm)
+        self.assertEqual(self.run_harness('header_sized', '16000', '0'), riff_header(16000))
+
     def test_base64_rfc4648_vectors(self):
         # RFC 4648 section 10, plus the 64 six-bit values in order, which must
         # spell the alphabet (section 4, table 1), '+' and '/' included.

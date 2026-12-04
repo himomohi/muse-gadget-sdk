@@ -419,9 +419,8 @@ static const muse_board_t s_board = {
     .i2s_dma_desc = MUSE_AUDIO_DMA_LIVE_DESC,   /* the channels as audio_init makes them */
     .i2s_dma_frames = MUSE_AUDIO_DMA_LIVE_FRAMES,
     .i2s_ready_at_init = true,   /* audio_init: 16-bit stereo, the DMA sizes above, as muse_audio opens */
-    /* set_mic_gain's 100 (ES7210): the tuned gain, 30 dB, until this board's
-     * 30 cm speech clip check is measured; then raised to the measured ceiling. */
-    .mic_gain_speech_max_db = MUSE_MIC_GAIN_TUNED,
+    /* ES7210 calibrated at 36 dB: measured 1.75C speech @ 30 dB was loud1s -31.1 dBFS, peak -14.5 dBFS, 0 clipped. */
+    .mic_gain_speech_max_db = MUSE_MIC_GAIN_MAX,
     .mic_slot = -1,
     .set_mic_gain = set_mic_gain,
     .poll_buttons = poll_buttons,

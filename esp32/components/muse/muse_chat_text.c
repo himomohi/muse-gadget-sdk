@@ -38,10 +38,12 @@ static void put_le(uint8_t *p, uint32_t v, int n)
     }
 }
 
-void muse_hatch_wav_header(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate)
+void muse_hatch_wav_header_sized(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate, uint32_t data_bytes)
 {
+    uint32_t riff_size = data_bytes ? (data_bytes <= UINT32_MAX - 36u ? 36u + data_bytes : UINT32_MAX) : UINT32_MAX;
+    uint32_t chunk_size = data_bytes ? data_bytes : UINT32_MAX;
     memcpy(h, "RIFF", 4);
-    put_le(h + 4, UINT32_MAX, 4);
+    put_le(h + 4, riff_size, 4);
     memcpy(h + 8, "WAVEfmt ", 8);
     put_le(h + 16, 16, 4);
     put_le(h + 20, 1, 2);             /* PCM */
@@ -51,7 +53,12 @@ void muse_hatch_wav_header(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate)
     put_le(h + 32, 2, 2);
     put_le(h + 34, 16, 2);
     memcpy(h + 36, "data", 4);
-    put_le(h + 40, UINT32_MAX, 4);
+    put_le(h + 40, chunk_size, 4);
+}
+
+void muse_hatch_wav_header(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate)
+{
+    muse_hatch_wav_header_sized(h, rate, 0);
 }
 
 size_t muse_hatch_base64(const uint8_t *in, size_t n, char *out)

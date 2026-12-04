@@ -293,6 +293,12 @@ _Static_assert(PRE_CHUNKS * MUSE_AUDIO_CHUNK * 1000 / MUSE_AUDIO_RATE >= HOLD_MS
 #else
 #define HOLD_NOTES 0   /* no PSRAM: a press needs Muse */
 #endif
+#if CONFIG_MUSE_LANGUAGE_KOREAN && HOLD_NOTES
+/* Defer upload until release so the WAV header carries the exact data length (fixes 0:00 duration). */
+#define NOTE_SIZED_WAV 1
+#else
+#define NOTE_SIZED_WAV 0
+#endif
 #if CONFIG_MUSE_RESEND_NOTES
 /* Tried until Muse has it (muse_resend.h); the oldest makes room for a new one. */
 #define HELD_MAX CONFIG_MUSE_RESEND_NOTES_MAX
@@ -915,7 +921,7 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
 #endif
     s_rec_n = s_sent = 0;
     s_live = s_tried = false;
-    if (!s_rec || (muse_hatch_ready() && !s_held_count)) {
+    if (!NOTE_SIZED_WAV && (!s_rec || (muse_hatch_ready() && !s_held_count))) {
         go_live();
     }
 #if CONFIG_MUSE_PHOTO_NOTES
@@ -926,7 +932,10 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
         muse_state_set_caption("%s", photo);
     } else
 #endif
-    muse_state_set_caption(s_live ? "" : "Recording...");   /* no "Listening" text: the ring says it */
+    {
+        bool online_rec = s_live || (NOTE_SIZED_WAV && s_rec && muse_hatch_ready() && !s_held_count);
+        muse_state_set_caption(online_rec ? "" : "Recording...");   /* no "Listening" text: the ring says it */
+    }
     bool heard = false, ok = true;
     bool gave_up = false;   /* Muse failed this note: it's kept, and goes later */
     char text[96];
@@ -1005,7 +1014,7 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
         }
         n += MUSE_AUDIO_CHUNK;
         bool tick = n % (MUSE_AUDIO_CHUNK * 5) == 0;
-        if (tick && s_rec && !s_live && !gave_up && !s_held_count && muse_hatch_ready()) {
+        if (!NOTE_SIZED_WAV && tick && s_rec && !s_live && !gave_up && !s_held_count && muse_hatch_ready()) {
             ESP_LOGI(TAG, "Muse in reach: streaming the note so far");
             go_live();
         }
@@ -1016,8 +1025,11 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
                 muse_state_set_caption("%s • %.1fs", photo, (double)n / MUSE_AUDIO_RATE);
             } else
 #endif
-            /* The format is the caption's own text, for its translation (muse_lang.c). */
-            muse_state_set_caption(s_live ? " %.1fs" : "Recording %.1fs", (double)n / MUSE_AUDIO_RATE);
+            {
+                bool online_rec = s_live || (NOTE_SIZED_WAV && s_rec && muse_hatch_ready() && !s_held_count);
+                /* The format is the caption's own text, for its translation (muse_lang.c). */
+                muse_state_set_caption(online_rec ? " %.1fs" : "Recording %.1fs", (double)n / MUSE_AUDIO_RATE);
+            }
         }
         /*
          * Capture runs 60-80 ms behind real time and people let go on their
@@ -1671,7 +1683,11 @@ static bool send_held(bool asleep)
     ESP_LOGI(TAG, "sending a saved note%s: %.1fs, from %llds ago, try %d", asleep ? " (asleep)" : "",
              (double)h->frames / MUSE_AUDIO_RATE, (long long)((esp_timer_get_time() - h->at_us) / 1000000),
              h->tries + 1);
+#if NOTE_SIZED_WAV
+    muse_hatch_turn_begin_sized(h->frames * sizeof(int16_t));
+#else
     muse_hatch_turn_begin();
+#endif
     size_t sent = 0;
     feed_t fed = feed_rest(h->pcm, h->frames, &sent, true, false);
     muse_hatch_ev_t landed = fed == FED ? wait_landed() : MUSE_HATCH_EV_NONE;
@@ -1724,7 +1740,11 @@ static bool send_held(bool quiet)
         muse_state_set_mode(MUSE_MODE_THINKING);
         muse_state_set_caption("Sending saved note");
     }
+#if NOTE_SIZED_WAV
+    muse_hatch_turn_begin_sized(h->frames * sizeof(int16_t));
+#else
     muse_hatch_turn_begin();
+#endif
     size_t sent = 0;
     feed_t fed = feed_rest(h->pcm, h->frames, &sent, true, false);
     bool delivered = false, interrupted = false;
@@ -1809,6 +1829,16 @@ static bool finish_note(void)
     if (s_rec) {
         bool fed = false, interrupted = false;
         delivered = false;
+#if NOTE_SIZED_WAV
+        if (!s_live && !hands_free_off() && muse_hatch_ready() && !s_held_count) {
+            muse_state_set_mode(MUSE_MODE_THINKING);
+            muse_state_set_caption("Sending voice note");
+            muse_hatch_turn_begin_sized(s_rec_n * sizeof(int16_t));
+            s_live = s_tried = true;
+            s_sent = 0;
+            feed_live();
+        }
+#endif
         if (s_live && s_sent == s_rec_n && !hands_free_off()) {
             muse_hatch_turn_end();   /* before the chirp, which takes ~90 ms */
             fed = true;

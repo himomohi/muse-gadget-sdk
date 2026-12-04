@@ -122,8 +122,12 @@ static bool muse_link_req_send(int64_t id,const void *data,size_t len,bool end,i
     return true;
 }
 static void muse_link_req_cancel(int64_t id) { (void)id; }
-void muse_hatch_wav_header(uint8_t p[MUSE_HATCH_WAV_HEADER],uint32_t rate) {
+void muse_hatch_wav_header_sized(uint8_t p[MUSE_HATCH_WAV_HEADER],uint32_t rate,uint32_t data_bytes) {
+    (void)data_bytes;
     assert(rate==16000); memset(p,0,MUSE_HATCH_WAV_HEADER);
+}
+void muse_hatch_wav_header(uint8_t p[MUSE_HATCH_WAV_HEADER],uint32_t rate) {
+    muse_hatch_wav_header_sized(p, rate, 0);
 }
 size_t muse_hatch_base64(const uint8_t *p,size_t n,char *out) {
     (void)p; size_t len=(n+2)/3*4; memset(out,'A',len); return len;

@@ -191,9 +191,7 @@ struct cmd_t {
     cmd_type_t type;
     uint32_t gen;
     char *text;              /* CMD_TEXT: malloc'd, freed by the session task; CMD_PHOTO: its base64 */
-#if CONFIG_MUSE_PHOTO_NOTES
-    size_t len = 0;          /* CMD_PHOTO: the base64's length */
-#endif
+    size_t len = 0;          /* CMD_PHOTO: the base64's length; CMD_BEGIN: exact PCM bytes (0: streaming) */
 };
 
 struct ev_t {
@@ -313,6 +311,7 @@ struct turn_t {
     size_t chunk_len;
     uint8_t *note;           /* NOTE_PART_BYTES of 16 kHz PCM waiting for base64 */
     size_t note_len;
+    size_t note_data_bytes;  /* 0 for streaming (0xFFFFFFFF), or exact PCM bytes */
     size_t pcm_bytes;        /* the note so far */
     size_t body_sent;
 #if CONFIG_MUSE_RESEND_NOTES
@@ -1470,11 +1469,12 @@ static bool turn_start(uint32_t gen, bool text
     return true;
 }
 
-static void turn_begin(uint32_t gen)
+static void turn_begin(uint32_t gen, size_t data_bytes = 0)
 {
     if (!turn_start(gen, false)) {
         return;
     }
+    s_turn.note_data_bytes = data_bytes;
     if (VOICE_NOTE) {
         if (!open_note()) {
             disconnect("chat open failed");
@@ -1585,7 +1585,8 @@ static bool open_note(void)
     if (!send_body(s_turn.chat_id, reinterpret_cast<const uint8_t *>(head), head_len, false)) {
         return false;
     }
-    muse_hatch_wav_header(s_turn.note, MIC_RATE);
+    size_t hdr_bytes = s_turn.note_data_bytes > NOTE_MAX_BYTES ? NOTE_MAX_BYTES : s_turn.note_data_bytes;
+    muse_hatch_wav_header_sized(s_turn.note, MIC_RATE, static_cast<uint32_t>(hdr_bytes));
     s_turn.note_len = MUSE_HATCH_WAV_HEADER;
     return true;
 }
@@ -3131,7 +3132,7 @@ static void handle(const cmd_t &cmd)
         break;
     case CMD_BEGIN:
         if (cmd.gen == s_gen.load()) {
-            turn_begin(cmd.gen);
+            turn_begin(cmd.gen, cmd.len);
         }
         break;
     case CMD_END:
@@ -3341,10 +3342,10 @@ static void hatch_task(void *arg)
 
 /* ---- Public API ---- */
 
-static void post(cmd_type_t type, uint32_t gen)
+static void post(cmd_type_t type, uint32_t gen, size_t len = 0)
 {
     if (s_cmds) {
-        cmd_t cmd{ type, gen, nullptr };
+        cmd_t cmd{ type, gen, nullptr, len };
         xQueueSend(s_cmds, &cmd, pdMS_TO_TICKS(100));
     }
 }
@@ -3441,7 +3442,7 @@ extern "C" muse_chat_fail_t muse_chat_turn_failure(void)
 }
 #endif
 
-extern "C" void muse_hatch_turn_begin(void)
+extern "C" void muse_hatch_turn_begin_sized(size_t pcm_bytes)
 {
 #if CONFIG_MUSE_RESEND_NOTES
     s_last_fail = MUSE_CHAT_FAIL_NONE;
@@ -3449,7 +3450,12 @@ extern "C" void muse_hatch_turn_begin(void)
     uint32_t gen = ++s_gen;
     xStreamBufferReset(s_in);
     drain_out();
-    post(CMD_BEGIN, gen);
+    post(CMD_BEGIN, gen, pcm_bytes);
+}
+
+extern "C" void muse_hatch_turn_begin(void)
+{
+    muse_hatch_turn_begin_sized(0);
 }
 
 extern "C" void muse_hatch_turn_audio(const int16_t *pcm, size_t frames)

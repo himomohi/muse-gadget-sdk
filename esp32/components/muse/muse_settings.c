@@ -61,7 +61,11 @@ static struct {
 } s = {
     .volume = CONFIG_MUSE_DEFAULT_VOLUME,
     .speaker_on = true,
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_175C
+    .mic_gain = MUSE_MIC_GAIN_MAX,
+#else
     .mic_gain = MUSE_MIC_GAIN_TUNED,
+#endif
     .brightness = 100,
     .sleep_s = 120,   /* desk and dev boards: 2 min */
     .sleep_charged = true,

@@ -124,6 +124,12 @@ static int body(const uint8_t *pcm, size_t n)
 
 int main(int argc, char **argv)
 {
+    if (argc == 4 && !strcmp(argv[1], "header_sized")) {
+        uint8_t h[MUSE_HATCH_WAV_HEADER];
+        muse_hatch_wav_header_sized(h, (uint32_t)strtoul(argv[2], NULL, 10), (uint32_t)strtoul(argv[3], NULL, 10));
+        fwrite(h, 1, sizeof(h), stdout);
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[1], "header")) {
         uint8_t h[MUSE_HATCH_WAV_HEADER];
         muse_hatch_wav_header(h, (uint32_t)strtoul(argv[2], NULL, 10));

@@ -79,8 +79,11 @@ void muse_hatch_set_resting(bool resting);
 /* Token set and Wi-Fi up: a press can start a turn. */
 bool muse_hatch_ready(void);
 
-/* Press: connects if needed and starts streaming speech to the VM. */
+/* Press: connects if needed and starts streaming speech to the VM.
+ * muse_hatch_turn_begin_sized() sets an exact PCM byte length in the WAV header
+ * when the full recording is already buffered. */
 void muse_hatch_turn_begin(void);
+void muse_hatch_turn_begin_sized(size_t pcm_bytes);
 /* 16 kHz mono speech, in order, from press to release. */
 void muse_hatch_turn_audio(const int16_t *pcm, size_t frames);
 /* Release: no more audio; the reply follows. */
