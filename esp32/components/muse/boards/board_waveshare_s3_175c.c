@@ -402,7 +402,7 @@ static const muse_board_t s_board = {
     .talk_hint = { LV_ALIGN_CENTER, 153, -129 },    /* 40 degrees above/below 3 o'clock */
     .aux_hint = { LV_ALIGN_CENTER, 153, 129 },
 #endif
-    .frame_ms = 40,
+    .frame_ms = 33,
     .init = init,
     .display_start = display_start,
     .display_lock = display_lock,

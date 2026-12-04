@@ -104,3 +104,35 @@ int main(void) {
                                 str(ROOT / 'components/muse/muse_locale.c'), '-o', str(exe)],
                                check=True, capture_output=True, text=True)
                 subprocess.run([str(exe)], check=True)
+
+    def test_korean_voice_note_head_includes_korean_stt_hint(self):
+        code = r'''
+#include <stdio.h>
+#include <assert.h>
+#include "muse_chat_priv.h"
+int main(void) {
+    char head[MUSE_NOTE_HEAD_MAX];
+    size_t n = muse_note_head(head, sizeof(head), "homelink-123456");
+    assert(n > 0 && n < sizeof(head));
+    printf("%s%s\n", head, MUSE_HATCH_NOTE_TAIL);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / 'muse_chat.h').write_text('#pragma once\ntypedef int muse_hatch_ev_t;\n')
+            (folder / 'test.c').write_text(code)
+            exe = folder / 'note_head'
+            subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
+                            '-DCONFIG_MUSE_LANGUAGE_KOREAN=1',
+                            '-I', str(tmp), '-I', str(ROOT / 'components/muse'),
+                            str(folder / 'test.c'), '-o', str(exe)],
+                           check=True, capture_output=True, text=True)
+            out = subprocess.check_output([str(exe)], text=True)
+        payload = json.loads(out)
+        self.assertEqual(payload['node_id'], 'homelink-123456')
+        self.assertIn('한국어', payload['message'])
+        self.assertEqual(len(payload['items']), 2)
+        self.assertEqual(payload['items'][0]['type'], 'text')
+        self.assertIn('한국어', payload['items'][0]['text'])
+        self.assertEqual(payload['items'][1]['filename'], 'voice_note.wav')

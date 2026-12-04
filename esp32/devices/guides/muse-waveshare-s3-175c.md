@@ -21,18 +21,17 @@ on screen and play aloud with the speaker on.
 
 ## What it can do
 
-- Hold the top button, speak, and release to send a voice note. Replies
-  show as captions on the screen.
+- Hold the top button, speak, and release to send a voice note; replies show
+  as captions. Korean builds default to Korean: transcribe voice notes and
+  reply in natural Korean unless another language is asked.
 - Swipe right from the main screen to reread the latest reply; scroll
   vertically, and swipe left to return. The saved answer clears on
   reboot.
 - When Muse asks a question with options, the choices appear on the
   screen; tap one to answer.
-- If it lists `display.*` commands, Muse can show images on its screen
-  until `display.show_animation` or a press on the device.
-- If it lists `device.discover`, it's a bridge to the home network. The
-  scan takes up to about 90 seconds: work from the last result rather
-  than starting another.
+- With `display.*`, show images until `display.show_animation` or a press.
+- With `device.discover`, a home-network scan takes up to ~90 s; work from
+  the last result rather than starting another.
 - `device.health` reports its battery level and charging state.
 
 ## Controls

@@ -695,13 +695,16 @@ static void keeper_task(void *arg) {
     bool napped = false;
     bool wifi_stopped = false;
     bool setup_done = config_setup_complete();
-#if !CONFIG_MUSE_BLE_RELAY
     if (setup_done && muse_settings_ble_on()) {
         // Registered devices boot with the phone companion off; the settings
         // switch turns it on until the next restart.
         ESP_LOGI(TAG, "registered; phone setup BLE off at boot");
         muse_settings_set_ble_on(false);
     }
+#if CONFIG_MUSE_BLE_RELAY
+    bool wifi_tried = false;
+    bool ble_adv_wanted = false;
+    bool ble_adv_applied = false;
 #endif
     stack_monitor_t stack = STACK_MONITOR_INIT;
 
@@ -722,28 +725,23 @@ static void keeper_task(void *arg) {
             // Once registered the phone is done with BLE, so stop the
             // companion; the settings switch can turn it back on.
             bool done = config_setup_complete();
-#if CONFIG_MUSE_BLE_RELAY
-            if (done != setup_done) {
-                pending |= KEEP_BLE;
-            }
-#else
             if (done && !setup_done && muse_settings_ble_on()) {
                 ESP_LOGI(TAG, "setup complete; turning phone setup BLE off");
                 muse_settings_set_ble_on(false);
                 pending |= KEEP_BLE;
             }
+#if CONFIG_MUSE_BLE_RELAY
+            else if (done != setup_done) {
+                pending |= KEEP_BLE;
+            }
 #endif
             setup_done = done;
         }
+#if !CONFIG_MUSE_BLE_RELAY
         if (pending & KEEP_BLE) {
-#if CONFIG_MUSE_BLE_RELAY
-            // Keep the authenticated companion discoverable after setup so the
-            // paired phone app auto-connects and takes over if Wi-Fi drops.
-            app_ble_companion_set(muse_settings_ble_on() || setup_done);
-#else
             app_ble_companion_set(muse_settings_ble_on());
-#endif
         }
+#endif
         if (pending & KEEP_WIFI) {
             backoff = RETRY_MIN_US;
             // Muse starting up, or the screen waking, just after a look found
@@ -762,6 +760,9 @@ static void keeper_task(void *arg) {
 #endif
         wifi_stopped = wifi_stopped && stop_wifi;
         if (stop_wifi) {
+#if CONFIG_MUSE_BLE_RELAY
+            wifi_tried = true;
+#endif
             // A dropped connection may still have a reconnect timer pending.
             // Cancel it once on entry, even without an IP address. Retry if a
             // setup operation owns the gate, as for the nap below.
@@ -769,11 +770,6 @@ static void keeper_task(void *arg) {
                 ESP_LOGI(TAG, "wifi %s; disconnecting", have ? "off" : "forgotten");
                 wifi_stopped = true;
 #if CONFIG_MUSE_BLE_RELAY
-                // Automatically enter Bluetooth mode when Wi-Fi is turned off.
-                if (!muse_settings_ble_on()) {
-                    muse_settings_set_ble_on(true);
-                }
-                app_ble_companion_set(true);
                 if (ble_relay_is_connected()) {
                     muse_hatch_config_changed();
                 }
@@ -794,6 +790,9 @@ static void keeper_task(void *arg) {
             wifi_mgr_disconnect();
             next_try = 0;
         } else if (wifi_mgr_is_connected()) {
+#if CONFIG_MUSE_BLE_RELAY
+            wifi_tried = true;
+#endif
             joined_gen = s_creds_gen;
             backoff = RETRY_MIN_US;
             away_backoff = AWAY_MIN_US;
@@ -817,6 +816,11 @@ static void keeper_task(void *arg) {
                 r = app_wifi_join_saved(CONNECT_TIMEOUT_MS, first);
                 s_joining = false;
             }
+#if CONFIG_MUSE_BLE_RELAY
+            if (r != APP_WIFI_BUSY) {
+                wifi_tried = true;
+            }
+#endif
             int64_t now = esp_timer_get_time();
             if (r == APP_WIFI_JOINED) {
                 set_fail("");
@@ -852,6 +856,18 @@ static void keeper_task(void *arg) {
             }
             s_linked = config_is_provisioned();
         }
+
+#if CONFIG_MUSE_BLE_RELAY
+        // Avoid BLE/Wi-Fi RF coexistence overhead while Wi-Fi is connected, and
+        // bring companion BLE back automatically if saved Wi-Fi drops or turns off.
+        bool want_ble = muse_settings_ble_on() ||
+                        (setup_done && wifi_tried && !wifi_mgr_is_connected());
+        if ((pending & KEEP_BLE) || !ble_adv_applied || want_ble != ble_adv_wanted) {
+            app_ble_companion_set(want_ble);
+            ble_adv_wanted = want_ble;
+            ble_adv_applied = true;
+        }
+#endif
 
         pending = 0;
         // Napped, there's nothing to check until the nap ends (KEEP_WIFI).

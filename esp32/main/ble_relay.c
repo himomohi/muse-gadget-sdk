@@ -188,6 +188,7 @@ static void tx_drain_on_nimble(void) {
     if (s_tx_stalled) return;
 
     uint8_t chunk[BLE_RELAY_MTU];
+    bool sent_any = false;
     for (;;) {
         xSemaphoreTake(s_tx_lock, portMAX_DELAY);
         size_t avail = s_tx_len;
@@ -221,6 +222,7 @@ static void tx_drain_on_nimble(void) {
                 s_tx_len -= send_len;
             }
             xSemaphoreGive(s_tx_lock);
+            sent_any = true;
             if (rc == BLE_HS_ESTALLED) {
                 s_tx_stalled = true;
                 break;
@@ -234,6 +236,9 @@ static void tx_drain_on_nimble(void) {
             }
             break;
         }
+    }
+    if (sent_any) {
+        wake_bridge();
     }
 }
 
@@ -590,21 +595,23 @@ static void bridge_task(void *arg) {
 
             // 1. Flush BLE RX ring -> local bridge socket -> ESP32 caller
             if (has_rx[i] && FD_ISSET(fd, &wset)) {
-                size_t to_send = 0;
-                xSemaphoreTake(s_lock, portMAX_DELAY);
-                if (s_streams[i].active && s_streams[i].bridge_fd == fd && s_streams[i].rx_len > 0) {
-                    size_t avail = s_streams[i].rx_len;
-                    to_send = avail > sizeof(buf) ? sizeof(buf) : avail;
-                    size_t first = RX_RING_SIZE - s_streams[i].rx_tail;
-                    if (first > to_send) first = to_send;
-                    memcpy(buf, s_rx_rings[i] + s_streams[i].rx_tail, first);
-                    if (to_send > first) {
-                        memcpy(buf + first, s_rx_rings[i], to_send - first);
+                bool drop = false;
+                for (int burst = 0; burst < 8; burst++) {
+                    size_t to_send = 0;
+                    xSemaphoreTake(s_lock, portMAX_DELAY);
+                    if (s_streams[i].active && s_streams[i].bridge_fd == fd && s_streams[i].rx_len > 0) {
+                        size_t avail = s_streams[i].rx_len;
+                        to_send = avail > sizeof(buf) ? sizeof(buf) : avail;
+                        size_t first = RX_RING_SIZE - s_streams[i].rx_tail;
+                        if (first > to_send) first = to_send;
+                        memcpy(buf, s_rx_rings[i] + s_streams[i].rx_tail, first);
+                        if (to_send > first) {
+                            memcpy(buf + first, s_rx_rings[i], to_send - first);
+                        }
                     }
-                }
-                xSemaphoreGive(s_lock);
+                    xSemaphoreGive(s_lock);
 
-                if (to_send > 0) {
+                    if (to_send == 0) break;
                     ssize_t sent = send(fd, buf, to_send, MSG_DONTWAIT);
                     if (sent > 0) {
                         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -614,6 +621,7 @@ static void bridge_task(void *arg) {
                             s_streams[i].rx_len -= (size_t)sent;
                         }
                         xSemaphoreGive(s_lock);
+                        if ((size_t)sent < to_send) break;
                     } else if (sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
                         tx_enqueue_frame(MSG_CLOSE, sids[i], NULL, 0);
                         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -621,9 +629,13 @@ static void bridge_task(void *arg) {
                             close_stream_locked(i);
                         }
                         xSemaphoreGive(s_lock);
-                        continue;
+                        drop = true;
+                        break;
+                    } else {
+                        break;
                     }
                 }
+                if (drop) continue;
             }
 
             // 2. If remote closed and RX ring drained, close bridge socket cleanly
@@ -639,16 +651,18 @@ static void bridge_task(void *arg) {
 
             // 3. Read local bridge socket -> BLE TX frame
             if (FD_ISSET(fd, &rset)) {
-                size_t tx_free = 0;
-                xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-                tx_free = TX_RING_SIZE - s_tx_len;
-                xSemaphoreGive(s_tx_lock);
-                if (tx_free >= FRAME_HDR_LEN + 64) {
+                for (int burst = 0; burst < 8; burst++) {
+                    size_t tx_free = 0;
+                    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+                    tx_free = TX_RING_SIZE - s_tx_len;
+                    xSemaphoreGive(s_tx_lock);
+                    if (tx_free < FRAME_HDR_LEN + 64) break;
                     size_t max_read = tx_free - FRAME_HDR_LEN;
                     if (max_read > MAX_PAYLOAD) max_read = MAX_PAYLOAD;
                     ssize_t r = recv(fd, buf, max_read, MSG_DONTWAIT);
                     if (r > 0) {
-                        tx_enqueue_frame(MSG_DATA, sids[i], buf, (uint16_t)r);
+                        if (!tx_enqueue_frame(MSG_DATA, sids[i], buf, (uint16_t)r)) break;
+                        if ((size_t)r < max_read) break;
                     } else if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
                         tx_enqueue_frame(MSG_CLOSE, sids[i], NULL, 0);
                         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -656,6 +670,9 @@ static void bridge_task(void *arg) {
                             close_stream_locked(i);
                         }
                         xSemaphoreGive(s_lock);
+                        break;
+                    } else {
+                        break;
                     }
                 }
             }

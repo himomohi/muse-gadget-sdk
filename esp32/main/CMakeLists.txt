@@ -213,8 +213,8 @@ if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
     set_source_files_properties(
         "link_pairing.c" "app.c" "muse_glue.c" "ble_server.c" "ble_commands.c"
         "ble_coex.c" "ble_basic.c" "ble_central.c" "ble_client.c"
-        "ble_relay.c" "vm_api.c" "vm_connect.c" "wifi_mgr.c" "wifi_known.c" "ota.c"
-        "net_discovery.c" "noise_control.cpp" "noise_tunnel.cpp"
+        "vm_api.c" "vm_connect.c" "wifi_mgr.c" "wifi_known.c" "ota.c"
+        "net_discovery.c"
         "image_fetch.c" "bug_report.c" "config_store.c"
         "device_key.c" "owner_data.c" "tunnel_relay.c" "tunnel_netif.c"
         "identity.c" "token_fp.c" "diagnostic_log.c" "link_events.c" "link_probe.c"
@@ -226,6 +226,10 @@ if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
     if(CONFIG_HOMEHUB_ERROR_REPORT)
         set_source_files_properties("error_report.c" PROPERTIES COMPILE_OPTIONS "-Os")
     endif()
+    # 릴레이·음성 터널 경로는 전역 -Os 프로파일에서도 -O2를 유지한다.
+    set_source_files_properties(
+        "ble_relay.c" "noise_control.cpp" "noise_tunnel.cpp"
+        PROPERTIES COMPILE_OPTIONS "-O2")
 endif()
 
 idf_component_register(

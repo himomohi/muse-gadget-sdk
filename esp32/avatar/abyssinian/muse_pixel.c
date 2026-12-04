@@ -279,6 +279,11 @@ static inline uint8_t get_px(int x, int y)
     return C_BG;
 }
 
+uint16_t muse_pixel_cell_rgb565(int x, int y)
+{
+    return s_pal[get_px(x, y)];
+}
+
 static inline int iround(float v)
 {
     return (int)floorf(v + 0.5f);

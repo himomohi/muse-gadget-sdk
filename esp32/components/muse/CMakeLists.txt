@@ -434,7 +434,7 @@ idf_component_register(
 
 if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
     # 한글 글꼴을 포함한 서명 이미지가 기존 4 MiB OTA 슬롯에 들어가도록
-    # 설정·조회와 보드 상태 코드는 크기 위주로 빌드한다.
+    # 설정·조회와 비실시간 보드 상태 코드는 크기 위주로 빌드한다.
     set_source_files_properties(
         "muse_settings_ui.c" "muse_settings.c" "muse_menu.c" "muse_keypad.c"
         "muse_battery.c" "muse_battery_policy.c" "muse_pmu.c" "muse_locale.c" "muse_locale_ui.c"
@@ -443,25 +443,27 @@ if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
         "muse_account_api.c" "muse_chat_text.c" "muse_text.c"
         "muse_chat.c" "muse_chat_link.c" "muse_console.c" "muse_lang.c"
         "muse_link.c" "muse_board.c" "muse_motion_core.c" "muse_motion.c"
-        "muse_state.c" "muse_input.c" "muse_voice.c" "muse_ui.c"
-        "muse_home.c" "muse_type.c" "muse_touch.c"
+        "muse_state.c" "muse_input.c"
+        "muse_type.c"
         "muse_app.c" "muse_f2.c" "muse_charge_dark.c" "muse_charge_dark_core.c"
         "muse_charged.c" "muse_status_conn.c" "muse_mic_ring.c" "muse_turn_dot.c"
         "muse_clock.c" "muse_lvgl_hold.c" "muse_lv_mem.c"
-        "boards/board_waveshare_s3_175c.c" "boards/qmi8658_motion.c"
+        "boards/qmi8658_motion.c"
         PROPERTIES COMPILE_OPTIONS "-Os")
-    set_source_files_properties("muse_chat_session.cpp"
-        PROPERTIES COMPILE_OPTIONS "-Os;-Wno-format-truncation")
-    if(CONFIG_MUSE_AVATAR_ABYSSINIAN AND NOT custom_avatar)
-        set_source_files_properties("../../avatar/abyssinian/muse_pixel.c"
-            PROPERTIES COMPILE_OPTIONS "-Os")
-    endif()
-    # 실시간 오디오·LCD 핫패스는 전역 -Os 프로파일에서도 -O2를 유지한다.
+    # 실시간 오디오·LCD·UI·아바타·음성 핫패스는 전역 -Os 프로파일에서도 -O2를 유지한다.
     set_source_files_properties(
         "muse_audio.c" "muse_spk_dsp.c" "muse_audio_dma.c"
         "muse_audio_tx.c" "muse_audio_tx_esp.c" "muse_adpcm.c"
-        "boards/muse_lcd_bands.c"
+        "boards/muse_lcd_bands.c" "boards/board_waveshare_s3_175c.c"
+        "muse_ui.c" "muse_home.c" "muse_touch.c"
+        "muse_voice.c" "muse_voice_call.cpp" "muse_voice_call_core.c"
         PROPERTIES COMPILE_OPTIONS "-O2")
+    set_source_files_properties("muse_chat_session.cpp"
+        PROPERTIES COMPILE_OPTIONS "-O2;-Wno-format-truncation")
+    if(CONFIG_MUSE_AVATAR_ABYSSINIAN AND NOT custom_avatar)
+        set_source_files_properties("../../avatar/abyssinian/muse_pixel.c"
+            PROPERTIES COMPILE_OPTIONS "-O2")
+    endif()
 endif()
 
 if(CONFIG_MUSE_BOARD_WXM_WG1200)
