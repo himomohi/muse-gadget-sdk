@@ -36,6 +36,7 @@ const muse_board_t *muse_board = &test_board;
 static char saved_ssid[MUSE_SSID_MAX + 1], saved_pass[MUSE_PASS_MAX + 1];
 static unsigned saves;
 static int volume_setting = 70;
+static int text_size_setting = MUSE_TEXT_SMALL;
 #if CONFIG_MUSE_UI_THEME
 static muse_theme_mode_t theme_setting;
 muse_theme_mode_t muse_settings_theme(void) {return theme_setting;}
@@ -86,8 +87,8 @@ void muse_settings_set_speaker_on(bool v) { (void)v; abort(); }
 void muse_settings_set_volume(int v) { (void)v; abort(); }
 void muse_settings_set_wifi_on(bool v) { (void)v; abort(); }
 int muse_settings_sleep_s(void) { return 120; }
-int muse_settings_text_size(void) { return MUSE_TEXT_SMALL; }
-void muse_settings_set_text_size(int v) { (void)v; abort(); }
+int muse_settings_text_size(void) { return text_size_setting; }
+void muse_settings_set_text_size(int v) { text_size_setting = v; }
 bool muse_settings_speaker_on(void) { return true; }
 int muse_settings_volume(void) { return volume_setting; }
 bool muse_settings_wifi_on(void) { return false; }
@@ -694,6 +695,12 @@ int main(int argc, char **argv)
         assert(muse_desk_timer_expire(29499));
         assert(!muse_desk_timer_expire(29500));
         muse_desk_timer_cancel();
+        assert(s_tool_text_sl && s_tool_text_val);
+        lv_slider_set_value(s_tool_text_sl, MUSE_TEXT_LARGE, LV_ANIM_OFF);
+        lv_obj_send_event(s_tool_text_sl, LV_EVENT_VALUE_CHANGED, NULL);
+        lv_obj_send_event(s_tool_text_sl, LV_EVENT_RELEASED, NULL);
+        assert(muse_settings_text_size() == MUSE_TEXT_LARGE);
+        assert(!strcmp(lv_label_get_text(s_tool_text_val), T("Large")));
         assert(!strcmp(lv_label_get_text(s_tool_battery), "84%"));
         assert(!strcmp(lv_label_get_text(s_tool_wifi), "Bench Wi-Fi"));
         assert(!strcmp(lv_label_get_text(s_tool_signal), "-53 dBm"));

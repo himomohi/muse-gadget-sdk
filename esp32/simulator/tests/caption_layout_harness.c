@@ -82,6 +82,39 @@ int main(void)
     sim_services_set_speaker(false);
     check_read_caption("Back in the centre.");
     check_rim_column();
+
+    /* Waiting states animate "...", then immediately yield to real reply text. */
+    sim_services_set_speaker(false);
+    muse_state_set_caption("Sending voice note");
+    update_status(MUSE_MODE_THINKING, 0.0f);
+    assert(!strcmp(lv_label_get_text(s_reply_lbl), "."));
+    update_status(MUSE_MODE_THINKING, 0.4f);
+    assert(!strcmp(lv_label_get_text(s_reply_lbl), ".."));
+    muse_state_set_caption("Note sent, waiting for Muse");
+    update_status(MUSE_MODE_THINKING, 0.8f);
+    assert(!strcmp(lv_label_get_text(s_reply_lbl), "..."));
+    muse_state_set_caption("Muse reply ready.");
+    update_status(MUSE_MODE_SPEAKING, 1.0f);
+    assert(!strcmp(lv_label_get_text(s_reply_lbl), "Muse reply ready."));
+
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    static const int EXPECTED_READ_ZOOM[MUSE_TEXT_SIZES] = { 160, 200, 256, 336, 512 };
+    static const int EXPECTED_HEARD_ZOOM[MUSE_TEXT_SIZES] = { 160, 184, 208, 232, 256 };
+    for (int sz = MUSE_TEXT_XSMALL; sz <= MUSE_TEXT_XLARGE; sz++) {
+        muse_settings_set_text_size(sz);
+        sim_services_set_speaker(false);
+        muse_state_set_caption("안녕하세요");
+        update_status(MUSE_MODE_SPEAKING, 3.0f + sz);
+        assert(lv_obj_get_style_transform_scale_x(s_reply_lbl, 0) == EXPECTED_READ_ZOOM[sz]);
+        sim_services_set_speaker(true);
+        update_status(MUSE_MODE_SPEAKING, 3.5f + sz);
+        assert(lv_obj_get_style_transform_scale_x(s_reply_lbl, 0) == EXPECTED_HEARD_ZOOM[sz]);
+    }
+    muse_settings_set_text_size(MUSE_TEXT_XLARGE);
+    sim_services_set_speaker(false);
+    update_status(MUSE_MODE_SPEAKING, 10.0f);
+#endif
+
     lv_deinit();
     return 0;
 }

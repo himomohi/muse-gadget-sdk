@@ -2351,6 +2351,7 @@ static void pending_expire(int64_t t)
  * so as a message of the turn, which ends once that's said, and remember the
  * request. If the reply comes first, it follows the notice as usual.
  */
+#if !CONFIG_MUSE_LANGUAGE_KOREAN
 static void turn_detach(void)
 {
     if (s_turn.nmsgs == MAX_MSGS) {
@@ -2367,6 +2368,7 @@ static void turn_detach(void)
     add_reply_text(i, notice);
     message_done(i, nullptr);
 }
+#endif
 
 static void on_message(const char *event, cJSON *payload, cJSON *line);
 
@@ -2799,11 +2801,13 @@ static void check_turn(void)
         return;
     }
     if (!s_turn.nmsgs) {
+#if !CONFIG_MUSE_LANGUAGE_KOREAN
         /* Muse says it's still on it: say so, and play its reply when it comes. */
         if (!text && s_turn.acked && s_turn.agent_busy && s_incoming_used && t - s_turn.chat_us > DETACH_US) {
             turn_detach();
             return;
         }
+#endif
         /* Wait as long as the agent says it's working; the turn cap still applies. */
         if (t - s_turn.chat_us > (text ? TEXT_REPLY_TIMEOUT_US : REPLY_TIMEOUT_US) && !s_turn.agent_busy) {
             turn_fail("NO REPLY FROM MUSE");

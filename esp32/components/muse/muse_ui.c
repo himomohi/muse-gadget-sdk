@@ -629,6 +629,7 @@ static uint32_t s_shown_status_accent;   /* the label and ring: WORKING recolour
 static bool s_meter_visible = true;
 static int s_ring_value = -1;
 static uint32_t s_caption_version;
+static int s_loading_phase = -1;
 static float s_next_power_update;
 static float s_next_settings_tick;
 static bool s_dark;
@@ -647,6 +648,7 @@ static muse_mode_t s_last_epaper_pose = MUSE_MODE_COUNT;
 typedef struct {
     const lv_font_t *font;
     int scale;               /* integer magnification keeps the caption typeface */
+    int zoom;                /* LVGL transform scale (256 = 1x); 0 falls back to scale * 256 */
     int px, y;                /* Muse's size and centre */
     int cols, lines;          /* the reply's page */
     int w, h, top;            /* and where it goes */
@@ -654,6 +656,11 @@ typedef struct {
     bool own_font;            /* font draws the reply's letters itself, not caption_font_for()'s */
     lv_obj_t *hides[4];       /* what it covers */
 } answer_layout_t;
+
+static int layout_zoom(const answer_layout_t *l)
+{
+    return l->zoom > 0 ? l->zoom : l->scale * 256;
+}
 
 enum { ANSWER_HEARD, ANSWER_READ };
 static answer_layout_t s_answers[2];
@@ -1364,7 +1371,8 @@ static void move_muse(int px, int y)
 static int reply_glyph_px(uint32_t letter, uint32_t next)
 {
     int layout = s_page_for >= 0 ? s_page_for : ANSWER_HEARD;
-    return lv_font_get_glyph_width(s_answers[layout].font, letter, next) * s_answers[layout].scale;
+    int z = layout_zoom(&s_answers[layout]);
+    return (lv_font_get_glyph_width(s_answers[layout].font, letter, next) * z + 255) / 256;
 }
 
 /* Live captions are a rolling tail, not paged voice-note replies. Keep the
@@ -1372,10 +1380,11 @@ static int reply_glyph_px(uint32_t letter, uint32_t next)
 static const char *live_caption_tail(const char *text, const answer_layout_t *layout, const lv_font_t *font)
 {
     lv_point_t size;
+    int z = layout_zoom(layout);
     for (;;) {
         lv_text_get_size(&size, text, font, 0, CAPTION_LINE_SPACE,
-                         layout->w / layout->scale, LV_TEXT_FLAG_NONE);
-        if (size.y * layout->scale <= layout->h || !*text) return text;
+                         layout->w * 256 / z, LV_TEXT_FLAG_NONE);
+        if ((size.y * z + 255) / 256 <= layout->h || !*text) return text;
         const char *next = text;
         while (*next && *next != ' ' && *next != '\n') next++;
         if (!*next) {   /* a long word: discard one complete UTF-8 character */
@@ -1413,11 +1422,14 @@ static void set_answer(int which)
     s_face_bg_reply = l != NULL;   /* a reply's text reads on black, not over the picture */
     face_bg_visibility();
     if (l) {
-        lv_obj_set_style_transform_scale_x(s_reply_lbl, l->scale * 256, 0);
-        lv_obj_set_style_transform_scale_y(s_reply_lbl, l->scale * 256, 0);
-        lv_obj_set_size(s_reply_lbl, l->w / l->scale, l->h / l->scale);
-        lv_obj_set_style_transform_pivot_x(s_reply_lbl, l->w / l->scale / 2, 0);
-        lv_obj_set_style_transform_pivot_y(s_reply_lbl, l->h / l->scale / 2, 0);
+        int z = layout_zoom(l);
+        int uw = l->w * 256 / z;
+        int uh = l->h * 256 / z;
+        lv_obj_set_style_transform_scale_x(s_reply_lbl, z, 0);
+        lv_obj_set_style_transform_scale_y(s_reply_lbl, z, 0);
+        lv_obj_set_size(s_reply_lbl, uw, uh);
+        lv_obj_set_style_transform_pivot_x(s_reply_lbl, uw / 2, 0);
+        lv_obj_set_style_transform_pivot_y(s_reply_lbl, uh / 2, 0);
         lv_obj_align(s_reply_lbl, LV_ALIGN_CENTER, 0, l->top + l->h / 2);
         lv_obj_set_style_text_align(s_reply_lbl, l->align, 0);
     }
@@ -1448,10 +1460,11 @@ static int reply_bottom(int w, int ring_in)
 
 static void set_reply_box(answer_layout_t *l, int cols, int lines, int top, int cw, int pitch)
 {
+    int z = layout_zoom(l);
     l->cols = cols;
     l->lines = lines;
     l->w = cols * cw;
-    l->h = lines * pitch - CAPTION_LINE_SPACE * l->scale;
+    l->h = lines * pitch - (CAPTION_LINE_SPACE * z + 255) / 256;
     l->top = top;
 }
 
@@ -1510,6 +1523,29 @@ static const lv_font_t *reply_font(const lv_font_t *base, lv_font_t *copy)
  */
 static void layout_read(int size)
 {
+    answer_layout_t *l = &s_answers[ANSWER_READ];
+    s_read_size = size;
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    /* Scale muse_font_ko_24 so all 5 Text size steps cover full Hangul syllables. */
+    static const int KO_READ_ZOOM[MUSE_TEXT_SIZES] = { 160, 200, 256, 336, 512 };
+    int clamped = size < 0 ? 0 : (size >= MUSE_TEXT_SIZES ? MUSE_TEXT_SIZES - 1 : size);
+    l->font = caption_font();
+    l->own_font = true;
+    if (s_w >= 400 && !muse_board->rim_controls) {
+        l->zoom = KO_READ_ZOOM[clamped];
+        l->scale = (clamped == MUSE_TEXT_XLARGE) ? 2 : 1;
+    } else {
+        l->zoom = 256;
+        l->scale = 1;
+    }
+    int base_cw = lv_font_get_glyph_width(l->font, 'M', ' ');
+    int korean_width = lv_font_get_glyph_width(l->font, 0xac00, 0);
+    if (korean_width > base_cw) {
+        base_cw = korean_width;
+    }
+    int cw = (base_cw * l->zoom + 255) / 256;
+    int pitch = ((lv_font_get_line_height(l->font) + CAPTION_LINE_SPACE) * l->zoom + 255) / 256;
+#else
     static lv_font_t copies[4];
     static const lv_font_t *const SIZES[] = {
         [MUSE_TEXT_XSMALL] = &lv_font_montserrat_14,
@@ -1517,8 +1553,6 @@ static void layout_read(int size)
         [MUSE_TEXT_MEDIUM] = &lv_font_montserrat_20,
         [MUSE_TEXT_LARGE] = &lv_font_montserrat_28,
     };
-    answer_layout_t *l = &s_answers[ANSWER_READ];
-    s_read_size = size;
     l->own_font = size < MUSE_TEXT_XLARGE;
     if (l->own_font) {
         l->font = reply_font(SIZES[size], &copies[size]);
@@ -1528,14 +1562,16 @@ static void layout_read(int size)
         /* Rim hints fix a narrow reading column; doubled letters wouldn't fit it. */
         l->scale = s_w >= 400 && !muse_board->rim_controls ? 2 : 1;
     }
-    int ring_in = s_ring_in, top = s_read_top;
+    l->zoom = l->scale * 256;
     int cw = lv_font_get_glyph_width(l->font, 'M', ' ') * l->scale;
     int pitch = (lv_font_get_line_height(l->font) + CAPTION_LINE_SPACE) * l->scale;
+#endif
+    int ring_in = s_ring_in, top = s_read_top;
     set_reply_box(l, 4, 1, top, cw, pitch);
     /* The widest page isn't the biggest: a round screen narrows towards the bottom. */
     /* Keep read replies in a central column clear of dedicated rim hints:
      * 13 of unscii-16's cells wide, at every size. */
-    int max_cols = muse_board->rim_controls ? 13 * 16 / cw : 24;
+    int max_cols = muse_board->rim_controls ? 13 * lv_font_get_glyph_width(caption_font(), 'M', ' ') / cw : 24;
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     max_cols = s_w / cw;   /* columns of its widest letter: the page fills the screen's width */
 #endif
@@ -1555,6 +1591,48 @@ static void layout_read(int size)
     ESP_LOGI(TAG, "read pages at text size %d: %d x %d", size, l->cols, l->lines);
 }
 
+static void layout_heard(int size)
+{
+    const lv_font_t *font = caption_font();
+    answer_layout_t *l = &s_answers[ANSWER_HEARD];
+    int cell = s_canvas_px / MUSE_PX_W - 1;
+    cell = cell > MINI_CELL_PX ? cell : MINI_CELL_PX;
+    l->font = font;
+    l->scale = 1;
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    static const int KO_HEARD_ZOOM[MUSE_TEXT_SIZES] = { 160, 184, 208, 232, 256 };
+    int clamped = size < 0 ? 0 : (size >= MUSE_TEXT_SIZES ? MUSE_TEXT_SIZES - 1 : size);
+    l->zoom = KO_HEARD_ZOOM[clamped];
+    l->own_font = true;
+#else
+    (void)size;
+    l->zoom = 256;
+#endif
+    int cw = lv_font_get_glyph_width(font, 'M', ' ');
+#if CONFIG_MUSE_LANGUAGE_KOREAN
+    int korean_width = lv_font_get_glyph_width(font, 0xac00, 0);
+    if (korean_width > cw) cw = korean_width;
+#endif
+    cw = (cw * l->zoom + 255) / 256;
+    int pitch = ((lv_font_get_line_height(font) + CAPTION_LINE_SPACE) * l->zoom + 255) / 256;
+    l->px = MUSE_PX_W * cell;
+    l->y = s_big_y;
+    l->align = LV_TEXT_ALIGN_CENTER;
+    int h = 3 * pitch - (CAPTION_LINE_SPACE * l->zoom + 255) / 256;
+    int art_bottom = l->y + l->px / 2 - ART_BLANK_ROWS * cell;
+    set_reply_box(l, CAPTION_W / cw, 3, reply_bottom(CAPTION_W, s_ring_in) - h, cw, pitch);
+    for (int c = 24; c > l->cols; c--) {   /* wider if it still clears Muse */
+        int top = reply_bottom(c * cw, s_ring_in) - h;
+        if (top >= art_bottom + 6 && fits_across(c * cw, top, s_ring_in)) {
+            set_reply_box(l, c, 3, top, cw, pitch);
+            break;
+        }
+    }
+    if (l->top < art_bottom + 6) {
+        l->y -= art_bottom + 6 - l->top;   /* no room under Muse: it moves up */
+    }
+}
+
 /*
  * The answer layouts, both with Muse centred. Heard: Muse a size smaller,
  * where it was if there's room, over three lines at the bottom. Read: Muse
@@ -1570,48 +1648,20 @@ static void build_answer(lv_obj_t *face, int ring_in)
         int d = ring_in - spk_r - 4;   /* just inside the ring, even when swollen */
         spk_x = -(int)sqrtf((float)(d * d - spk_y * spk_y));
     }
-    const lv_font_t *font = caption_font();
-    int cw = lv_font_get_glyph_width(font, 'M', ' ');
-#if CONFIG_MUSE_LANGUAGE_KOREAN
-    int korean_width = lv_font_get_glyph_width(font, 0xac00, 0);
-    if (korean_width > cw) cw = korean_width;
-#endif
-    int pitch = lv_font_get_line_height(font) + CAPTION_LINE_SPACE;
-
-    answer_layout_t *l = &s_answers[ANSWER_HEARD];
-    int cell = s_canvas_px / MUSE_PX_W - 1;
-    cell = cell > MINI_CELL_PX ? cell : MINI_CELL_PX;
-    l->font = font;
-    l->scale = 1;
-    l->px = MUSE_PX_W * cell;
-    l->y = s_big_y;
-    l->align = LV_TEXT_ALIGN_CENTER;
-    int h = 3 * pitch - CAPTION_LINE_SPACE;
-    int art_bottom = l->y + l->px / 2 - ART_BLANK_ROWS * cell;
-    set_reply_box(l, CAPTION_W / cw, 3, reply_bottom(CAPTION_W, ring_in) - h, cw, pitch);
-    for (int c = 24; c > l->cols; c--) {   /* wider if it still clears Muse */
-        int top = reply_bottom(c * cw, ring_in) - h;
-        if (top >= art_bottom + 6 && fits_across(c * cw, top, ring_in)) {
-            set_reply_box(l, c, 3, top, cw, pitch);
-            break;
-        }
-    }
-    if (l->top < art_bottom + 6) {
-        l->y -= art_bottom + 6 - l->top;   /* no room under Muse: it moves up */
-    }
-
     s_ring_in = ring_in;
-    l = &s_answers[ANSWER_READ];
+    layout_heard(muse_settings_text_size());
+
+    answer_layout_t *l = &s_answers[ANSWER_READ];
     int status_bottom = (muse_board->rim_controls ? 40 : 20 + s_dy) + 16 - s_h / 2;
     l->px = MUSE_PX_W * MINI_CELL_PX;
     l->y = status_bottom + 2 + l->px / 2;   /* its sparkles clear of the status line */
     l->align = LV_TEXT_ALIGN_CENTER;
-    art_bottom = l->y + l->px / 2 - ART_BLANK_ROWS * MINI_CELL_PX;
+    int art_bottom = l->y + l->px / 2 - ART_BLANK_ROWS * MINI_CELL_PX;
     s_read_top = (art_bottom > spk_y + spk_r ? art_bottom : spk_y + spk_r) + 8;
     layout_read(muse_settings_text_size());
     ESP_LOGI(TAG, "reply pages: %d x %d heard", s_answers[ANSWER_HEARD].cols, s_answers[ANSWER_HEARD].lines);
 
-    s_reply_lbl = make_label(face, font, COLOR_CAPTION);
+    s_reply_lbl = make_label(face, caption_font(), COLOR_CAPTION);
     lv_obj_set_style_text_line_space(s_reply_lbl, CAPTION_LINE_SPACE, 0);
     /* Pages come wrapped to fit; the transcript while thinking doesn't. */
     lv_label_set_long_mode(s_reply_lbl, LV_LABEL_LONG_MODE_WRAP);
@@ -3592,6 +3642,37 @@ static void set_full_reply(bool on)
 }
 #endif
 
+static bool is_waiting_caption(const char *s)
+{
+    if (!s || !s[0]) {
+        return true;
+    }
+    static const char *const WAITING[] = {
+        "Sending voice note",
+        "음성 메모 전송 중",
+        "Note sent, waiting for Muse",
+        "NOTE SENT - WAITING FOR MUSE",
+        "전송 완료 - Muse 응답 대기",
+        "Sending saved note",
+        "저장된 메모 전송 중",
+        "ASKING MUSE...",
+        "CONNECTING TO MUSE...",
+        "Muse 연결 중...",
+        "WAITING FOR MUSE...",
+        "Muse 응답 대기 중...",
+        "One moment...",
+        "잠시만요...",
+        "Connecting to Muse...",
+        "Muse에 연결 중...",
+    };
+    for (size_t i = 0; i < sizeof(WAITING) / sizeof(WAITING[0]); i++) {
+        if (strcmp(s, WAITING[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void update_status(muse_mode_t mode, float now)
 {
     uint32_t accent = muse_pixel_accent(mode);
@@ -3714,11 +3795,11 @@ static void update_status(muse_mode_t mode, float now)
         if (reviewing) layout = ANSWER_READ;
 #endif
         if (muse_settings_text_size() != s_read_size) {
-            layout_read(muse_settings_text_size());
-            if (s_page_for == ANSWER_READ) {
-                s_page_for = -1;   /* its pages wrap again for the new size */
-            }
-            relaid = s_answer == ANSWER_READ;   /* set_answer() puts the label in its new place */
+            int size = muse_settings_text_size();
+            layout_heard(size);
+            layout_read(size);
+            s_page_for = -1;   /* its pages wrap again for the new size */
+            relaid = s_answer == ANSWER_READ || s_answer == ANSWER_HEARD;   /* set_answer() puts the label in its new place */
         }
         if (layout != s_page_for) {
             s_page_for = layout;
@@ -3750,6 +3831,32 @@ static void update_status(muse_mode_t mode, float now)
         }
 #endif
     }
+    bool waiting = false;
+#if CONFIG_MUSE_BOARD_SENSECAP_WATCHER
+    if (!reviewing)
+#endif
+    {
+        if (mode == MUSE_MODE_THINKING && is_waiting_caption(shown)) {
+            waiting = true;
+        } else if (mode == MUSE_MODE_SPEAKING && shown[0] != '\0' && is_waiting_caption(shown)) {
+            waiting = true;
+        }
+    }
+    if (waiting) {
+        static const char *const LOADING_DOTS[3] = { ".", "..", "..." };
+        int phase = ((int)(now * 3.0f)) % 3;
+        if (phase < 0) {
+            phase = 0;
+        }
+        shown = LOADING_DOTS[phase];
+        if (phase != s_loading_phase) {
+            s_loading_phase = phase;
+            fresh = true;
+        }
+    } else if (s_loading_phase >= 0) {
+        s_loading_phase = -1;
+        fresh = true;
+    }
     if (answer != s_answer || relaid) {
         set_answer(answer);
         fresh = true;   /* the caption moves between labels */
@@ -3776,11 +3883,14 @@ static void update_status(muse_mode_t mode, float now)
         lv_label_set_text(lbl, shown);
         if (answer == ANSWER_READ) {
             const answer_layout_t *l = &s_answers[answer];
+            int z = layout_zoom(l);
+            int uw = l->w * 256 / z;
+            int uh = l->h * 256 / z;
             lv_point_t size;
             const lv_font_t *font = lv_obj_get_style_text_font(lbl, 0);
             lv_text_get_size(&size, shown, font, 0, CAPTION_LINE_SPACE,
-                             l->w / l->scale, LV_TEXT_FLAG_NONE);
-            int height = size.y < l->h / l->scale ? size.y : l->h / l->scale;
+                             uw, LV_TEXT_FLAG_NONE);
+            int height = size.y < uh ? size.y : uh;
             if (height < 1) height = 1;
             lv_obj_set_height(lbl, height);
             lv_obj_set_style_transform_pivot_y(lbl, height / 2, 0);
@@ -4248,6 +4358,7 @@ static void frame_tick(lv_timer_t *timer)
 
 esp_err_t muse_ui_start(void)
 {
+    s_loading_phase = -1;
     muse_link_set_prompt_ui();   /* the pairing card draws Link's prompt: each one arms at its first showing */
     s_w = muse_board->width;
     s_h = muse_board->height;

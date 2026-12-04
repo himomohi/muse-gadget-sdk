@@ -258,6 +258,7 @@ static lv_obj_t *s_avatar, *s_avatar_source, *s_avatar_status, *s_home_avatar, *
 static lv_obj_t *s_tools, *s_clock_value, *s_timer_value, *s_tool_battery, *s_tool_wifi, *s_tool_signal;
 static lv_obj_t *s_timer_stop;
 static lv_obj_t *s_timer_presets[4];
+static lv_obj_t *s_tool_text_val, *s_tool_text_sl;
 static bool s_clock_invalid;
 #endif
 static const char *const WIFI_VALUES[] = { "Off", "Not set", "Joining", "", "Failed", "Not nearby" };
@@ -1007,6 +1008,14 @@ static void drop(lv_obj_t *p)
         &s_tools,
 #endif
     };
+    if (p == s_sleep) {
+        s_text_sl = s_text_val = NULL;
+    }
+#if CONFIG_MUSE_DESK_TOOLS
+    if (p == s_tools) {
+        s_tool_text_sl = s_tool_text_val = NULL;
+    }
+#endif
     for (size_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++) {
         if (*pages[i] == p) {
             *pages[i] = NULL;
@@ -3567,6 +3576,13 @@ static void tick_tools(void)
         set_text(s_tool_wifi, WIFI_VALUES[wifi.state]);
         set_raw_text(s_tool_signal, "—");
     }
+    if (s_tool_text_sl && s_tool_text_val && !lv_obj_has_state(s_tool_text_sl, LV_STATE_PRESSED)) {
+        int v = muse_settings_text_size();
+        if (lv_slider_get_value(s_tool_text_sl) != v) {
+            lv_slider_set_value(s_tool_text_sl, v, LV_ANIM_OFF);
+        }
+        set_text(s_tool_text_val, TEXT_SIZE_NAMES[v]);
+    }
 }
 
 static void on_clock_done(const char *text)
@@ -3600,9 +3616,19 @@ static void on_timer_stop(lv_event_t *event)
     tick_tools();
 }
 
+static void on_tool_text_size(lv_event_t *e)
+{
+    int v = lv_slider_get_value(s_tool_text_sl);
+    set_text(s_tool_text_val, TEXT_SIZE_NAMES[v]);
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        muse_settings_set_text_size(v);
+    }
+}
+
 static void build_tools_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
+    s_tool_text_sl = s_tool_text_val = NULL;
     s_tools = page(tile, "TOOLS", true, &list);
     s_clock_value = info_row(list, "Clock");
     button(list, "Set clock", COLOR_ACCENT, on_clock_set, NULL);
@@ -3623,6 +3649,11 @@ static void build_tools_page(lv_obj_t *tile)
         s_timer_presets[i] = preset;
     }
     s_timer_stop = button(list, "Clear timer", COLOR_DIM, on_timer_stop, NULL);
+    if (muse_ui_text_size_applies()) {
+        s_tool_text_sl = slider(list, "Text size", MUSE_TEXT_XSMALL, MUSE_TEXT_XLARGE,
+                                muse_settings_text_size(), &s_tool_text_val, on_tool_text_size);
+        set_text(s_tool_text_val, TEXT_SIZE_NAMES[muse_settings_text_size()]);
+    }
     s_tool_battery = info_row(list, "Battery");
     s_tool_wifi = info_row(list, "Wi-Fi");
     s_tool_signal = info_row(list, "Signal");
