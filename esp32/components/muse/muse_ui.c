@@ -2128,16 +2128,20 @@ static bool update_sleep(void)
 static const char *idle_name(muse_wifi_state_t wifi)
 {
     static bool joined;   /* since boot: from then on, a drop is reconnecting */
+    if (wifi != MUSE_WIFI_CONNECTED && muse_link_ble_relay_connected()) {
+        joined = true;
+        return "BLUETOOTH";
+    }
     switch (wifi) {
     case MUSE_WIFI_CONNECTED:
         joined = true;
         return MODE_NAMES[MUSE_MODE_IDLE];
     case MUSE_WIFI_OFF:
-        return "WI-FI OFF";
+        return muse_link_ble_advertising() ? "BLUETOOTH..." : "WI-FI OFF";
     case MUSE_WIFI_NO_NETWORK:
         return "SET UP WI-FI";
     case MUSE_WIFI_NOT_NEARBY:
-        return muse_tr("NO WI-FI");   /* none of the saved networks is in range */
+        return muse_link_ble_advertising() ? "BLUETOOTH..." : muse_tr("NO WI-FI");
     default:
         return joined ? "RECONNECTING" : "CONNECTING";
     }
@@ -2191,8 +2195,10 @@ static void update_chrome(float now)
     s_idle_name = idle_name(w.state);
     muse_ble_status_t b;
     muse_ble_status(&b);
-    const char *ble = b.state != MUSE_BLE_OFF ? LV_SYMBOL_BLUETOOTH : "";
-    if (strcmp(ble, lv_label_get_text(s_ble_icon)) != 0) {
+    static int s_shown_ble = -1;
+    if ((int)b.state != s_shown_ble) {
+        s_shown_ble = (int)b.state;
+        const char *ble = b.state != MUSE_BLE_OFF ? LV_SYMBOL_BLUETOOTH : "";
         lv_label_set_text(s_ble_icon, ble);
         muse_theme_set_style_text_color(s_ble_icon, lv_color_hex(b.state == MUSE_BLE_CONNECTED ? COLOR_ACCENT : COLOR_DIM), 0);
     }

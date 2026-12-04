@@ -22,6 +22,8 @@
 
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static network_proxy_config_t s_active;
+static bool (*s_fb_ready)(void) = NULL;
+static int (*s_fb_open)(const char *host, int port, int timeout_ms) = NULL;
 
 void network_proxy_set_active(const network_proxy_config_t *p) {
     portENTER_CRITICAL(&s_lock);
@@ -35,6 +37,34 @@ void network_proxy_get_active(network_proxy_config_t *out) {
     portEXIT_CRITICAL(&s_lock);
 }
 
+void network_proxy_set_fallback(bool (*is_ready)(void),
+                                int (*open_fn)(const char *host, int port, int timeout_ms)) {
+    portENTER_CRITICAL(&s_lock);
+    s_fb_ready = is_ready;
+    s_fb_open = open_fn;
+    portEXIT_CRITICAL(&s_lock);
+}
+
+static bool fallback_ready(int (**open_out)(const char *, int, int)) {
+    bool (*ready_fn)(void);
+    int (*open_fn)(const char *, int, int);
+    portENTER_CRITICAL(&s_lock);
+    ready_fn = s_fb_ready;
+    open_fn = s_fb_open;
+    portEXIT_CRITICAL(&s_lock);
+    if (!ready_fn || !open_fn || !ready_fn()) return false;
+    if (open_out) *open_out = open_fn;
+    return true;
+}
+
+bool network_proxy_has_custom_route(void) {
+    network_proxy_config_t p;
+    network_proxy_get_active(&p);
+    bool proxy_on = p.type != NETWORK_PROXY_OFF;
+    network_proxy_wipe(&p, sizeof(p));
+    return proxy_on || fallback_ready(NULL);
+}
+
 int network_proxy_tls_connect(const char *host, int hostlen, int port,
                                const esp_tls_cfg_t *cfg, esp_tls_t *tls) {
     if (!cfg || !tls || !host || hostlen <= 0 || hostlen > 255) return -1;
@@ -43,7 +73,10 @@ int network_proxy_tls_connect(const char *host, int hostlen, int port,
     char target[256];
     memcpy(target, host, hostlen);
     target[hostlen] = 0;
-    if (p.type == NETWORK_PROXY_OFF || network_proxy_local_host(target)) {
+    int (*fb_open)(const char *, int, int) = NULL;
+    bool use_proxy = p.type != NETWORK_PROXY_OFF && !network_proxy_local_host(target);
+    bool use_fb = !use_proxy && !network_proxy_local_host(target) && fallback_ready(&fb_open);
+    if (!use_proxy && !use_fb) {
         network_proxy_wipe(&p, sizeof(p));
         return esp_tls_conn_new_sync(host, hostlen, port, cfg, tls);
     }
@@ -52,7 +85,8 @@ int network_proxy_tls_connect(const char *host, int hostlen, int port,
         return -1;
     }
     int64_t started = esp_timer_get_time();
-    int fd = network_proxy_open(&p, target, port, cfg->timeout_ms);
+    int fd = use_proxy ? network_proxy_open(&p, target, port, cfg->timeout_ms)
+                       : fb_open(target, port, cfg->timeout_ms);
     network_proxy_wipe(&p, sizeof(p));
     if (fd < 0) return -1;
     if (esp_tls_set_conn_sockfd(tls, fd) != ESP_OK) { close(fd); return -1; }
@@ -83,8 +117,14 @@ static int transport_connect(esp_transport_handle_t t, const char *host, int por
     if (!ctx->use_tls) {
         network_proxy_config_t proxy;
         network_proxy_get_active(&proxy);
-        ctx->fd = network_proxy_open(&proxy, host, port, ms);
-        network_proxy_wipe(&proxy, sizeof(proxy));
+        int (*fb_open)(const char *, int, int) = NULL;
+        if (proxy.type == NETWORK_PROXY_OFF && fallback_ready(&fb_open)) {
+            network_proxy_wipe(&proxy, sizeof(proxy));
+            ctx->fd = fb_open(host, port, ms);
+        } else {
+            ctx->fd = network_proxy_open(&proxy, host, port, ms);
+            network_proxy_wipe(&proxy, sizeof(proxy));
+        }
         return ctx->fd >= 0 ? 0 : -1;
     }
     ctx->tls = esp_tls_init();

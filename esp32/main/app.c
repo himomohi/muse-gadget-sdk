@@ -58,6 +58,7 @@
 #include "ble_commands.h"
 #endif
 #include "ble_server.h"
+#include "ble_relay.h"
 #include "helper_task.h"
 #include "factory_test.h"
 #include "vm_api.h"
@@ -1224,12 +1225,12 @@ static void vm_auth_refresh_task(void *arg) {
     }
 
     ESP_LOGI(TAG, "refreshing VM credentials and reconnecting");
-    if (wifi_mgr_is_connected() && config_is_provisioned()) {
+    if ((wifi_mgr_is_connected() || ble_relay_is_connected()) && config_is_provisioned()) {
         if (!connect_preferred_vm_with_gate_held(0)) {
             ESP_LOGW(TAG, "VM credential refresh or reconnect failed");
         }
     } else {
-        ESP_LOGW(TAG, "cannot refresh VM credentials without WiFi and pairing");
+        ESP_LOGW(TAG, "cannot refresh VM credentials without uplink and pairing");
     }
 
     if (have_operation_gate) {
@@ -2363,8 +2364,12 @@ static void start_ble_setup_server_if_needed(void) {
         .on_pairing_client_finished = on_pairing_client_finished,
     };
     ble_server_start(identity_ble_name(), &cb);
-    s_ble_started = true;
-    heap_snapshot("after ble_start");
+    s_ble_started = ble_server_is_started();
+    if (s_ble_started) {
+        heap_snapshot("after ble_start");
+    } else {
+        ESP_LOGW(TAG, "BLE server failed to start");
+    }
 }
 
 
@@ -2509,6 +2514,25 @@ static void link_keep_wifi(void) {
 #endif
 
 
+static bool app_has_uplink(void) {
+    return wifi_mgr_is_connected() || ble_relay_is_connected();
+}
+
+static bool ble_relay_fallback_ready(void) {
+    return !wifi_mgr_is_connected() && ble_relay_is_connected();
+}
+
+static void on_ble_relay_state(bool connected) {
+    ESP_LOGI(TAG, "BLE relay %s", connected ? "connected" : "disconnected");
+#if CONFIG_MUSE_ENABLED
+    if (connected && !wifi_mgr_is_connected()) {
+        s_muse_napping = false;
+        if (s_muse_joined) xSemaphoreGive(s_muse_joined);
+    }
+    muse_glue_ble_relay_changed(connected);
+#endif
+}
+
 #if CONFIG_MUSE_ENABLED
 // ---- Muse hooks (app.h) -----------------------------------------------------
 
@@ -2530,6 +2554,8 @@ bool app_wifi_forget(const char *ssid) {
 #define MUSE_VM_RETRY_MIN_US (5LL * 1000 * 1000)
 #define MUSE_VM_RETRY_MAX_US (60LL * 1000 * 1000)
 
+static bool s_vm_over_ble = false;
+
 // Muse's keeper joins Wi-Fi but can't reach the VM: that fetches the VM list
 // over HTTPS, which needs more stack than the keeper has, and by then there's
 // seldom the internal RAM for a task of its own. So the heartbeat does it (as
@@ -2538,7 +2564,7 @@ bool app_wifi_forget(const char *ssid) {
 static void muse_keep_vm_session(void) {
     static int64_t next_try;
     static int64_t backoff = MUSE_VM_RETRY_MIN_US;
-    if (!wifi_mgr_is_connected() || !config_is_provisioned() || noise_ctrl_is_running()) {
+    if (!app_has_uplink() || !config_is_provisioned() || noise_ctrl_is_running()) {
         next_try = 0;
         backoff = MUSE_VM_RETRY_MIN_US;
         return;
@@ -2550,14 +2576,16 @@ static void muse_keep_vm_session(void) {
     // VM list again, which took most of the 15 s to reconnect. A refused
     // token is refreshed as usual (ws_auth_failed).
     bool connected = false;
+    bool via_ble = !wifi_mgr_is_connected() && ble_relay_is_connected();
     if (s_muse_resume_vm) {
         s_muse_resume_vm = false;
-        connected = noise_ctrl_reconnect(strcmp(s_ui_wifi, "down") == 0 ? NULL : s_ui_wifi);
-        if (connected) ESP_LOGI(TAG, "resuming the VM session from before the nap");
+        connected = noise_ctrl_reconnect(via_ble ? "BLE" : (strcmp(s_ui_wifi, "down") == 0 ? NULL : s_ui_wifi));
+        if (connected) ESP_LOGI(TAG, "resuming the VM session (%s)", via_ble ? "BLE relay" : "Wi-Fi");
     }
     connected = connected
                 || (ensure_access_token_ready_with_gate_held(false, true)
                     && connect_preferred_vm_with_gate_held(0));
+    s_vm_over_ble = connected && !wifi_mgr_is_connected() && ble_relay_is_connected();
     ui_set_status(connected ? "auth_ok" : "auth_failed");
     led_status_set_state(connected ? LED_STATE_AUTH_OK : LED_STATE_ERROR);
     operation_gate_give();
@@ -2589,12 +2617,19 @@ app_wifi_join_t app_wifi_join_saved(int timeout_ms, bool first_only) {
         ui_set_wifi(joined);
         ui_set_status("wifi_connected");
         persist_connected_wifi_channel();
+        if (s_vm_over_ble && noise_ctrl_is_running()) {
+            ESP_LOGI(TAG, "Wi-Fi restored; switching VM session back from BLE relay");
+            s_vm_over_ble = false;
+            s_muse_resume_vm = true;
+            disconnect_vm_transports();
+        }
         if (paired) xSemaphoreGive(s_muse_joined);   // muse_keep_vm_session()
     } else if (result == APP_WIFI_FAILED) {
         ui_set_status("wifi_failed");
-        if (paired) led_status_set_state(LED_STATE_WS_DISCONNECTED);
+        if (paired && !ble_relay_is_connected()) led_status_set_state(LED_STATE_WS_DISCONNECTED);
     } else if (result == APP_WIFI_NOT_NEARBY) {
-        s_muse_napping = true;   // off Wi-Fi until the next look
+        s_muse_napping = !ble_relay_is_connected();   // off Wi-Fi until the next look
+        if (ble_relay_is_connected() && paired) xSemaphoreGive(s_muse_joined);
     }
     operation_gate_give();
     return result;
@@ -2607,9 +2642,14 @@ int64_t app_wifi_none_nearby_at(void) {
 bool app_wifi_nap(void) {
     if (!operation_gate_take(0, "Muse Wi-Fi nap")) return false;
     s_muse_resume_vm = s_muse_resume_vm || noise_ctrl_is_running();
-    disconnect_vm_transports();
+    if (!s_vm_over_ble) {
+        disconnect_vm_transports();
+    }
     wifi_mgr_disconnect();
-    s_muse_napping = true;
+    s_muse_napping = !ble_relay_is_connected();
+    if (ble_relay_is_connected() && s_muse_joined) {
+        xSemaphoreGive(s_muse_joined);
+    }
     operation_gate_give();
     return true;
 }
@@ -3070,6 +3110,9 @@ void app_run(void) {
     reterminal_battery_init();
 #endif
 
+    ble_relay_init(on_ble_relay_state);
+    network_proxy_set_fallback(ble_relay_fallback_ready, ble_relay_open);
+
     if (!setup_complete) {
         // Unpaired devices advertise automatically — no button press is needed
         // to become discoverable. Pairing enforces the configured confirmation policy.
@@ -3240,7 +3283,7 @@ void app_run(void) {
         // nothing has rejected the token, so the refresh endpoint is contacted
         // only once CONFIG_HOMEHUB_TOKEN_REFRESH_INTERVAL_DAYS of uptime have
         // elapsed — but this poll is what makes that interval fire at all.
-        if (wifi_mgr_is_connected() && config_is_provisioned()
+        if (app_has_uplink() && config_is_provisioned()
             && operation_gate_take(0, "device token maintenance")) {
             ensure_access_token_ready_with_gate_held(false, true);
             operation_gate_give();
@@ -3290,7 +3333,7 @@ void app_run(void) {
                  wifi_mgr_is_connected() ? "up" : "down",
                  noise_ctrl_is_connected() ? "up" : "down",
                  noise_tunnel_is_connected() ? "up" : "down",
-                 s_ui_ble,
+                 ble_relay_is_connected() ? "relay" : s_ui_ble,
                  (unsigned)(free_int / 1024),
                  (unsigned)(largest_int / 1024),
                  (unsigned)(min_int / 1024),

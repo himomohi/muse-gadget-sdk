@@ -1193,7 +1193,8 @@ static void tick_wifi(void)
     char buf[128];
     switch (w.state) {
     case MUSE_WIFI_OFF:
-        strlcpy(buf, T("Wi-Fi is off"), sizeof(buf));
+        strlcpy(buf, T(muse_link_ble_relay_connected() ? "Wi-Fi is off\nUsing Bluetooth mode" : "Wi-Fi is off"),
+                sizeof(buf));
         break;
     case MUSE_WIFI_NO_NETWORK:
         strlcpy(buf, T("No saved networks. Scan and pick one."), sizeof(buf));
@@ -1405,7 +1406,11 @@ static void tick_ble(void)
         break;
     case MUSE_BLE_CONNECTED:
     default:
-        snprintf(buf, sizeof(buf), T("Phone connected\n%s"), T(b.secure ? "Paired" : "Waiting for pairing"));
+        if (muse_link_ble_relay_connected()) {
+            strlcpy(buf, T("Bluetooth mode\nPhone internet active"), sizeof(buf));
+        } else {
+            snprintf(buf, sizeof(buf), T("Phone connected\n%s"), T(b.secure ? "Paired" : "Waiting for pairing"));
+        }
         break;
     }
     set_text(s_ble_status, buf);
@@ -2075,7 +2080,8 @@ static void tick_home(void)
 
     muse_ble_status_t b;
     muse_ble_status(&b);
-    set_text(s_home_ble, b.state == MUSE_BLE_OFF ? "Off" : (b.state == MUSE_BLE_CONNECTED ? "Connected" : "On"));
+    set_text(s_home_ble, muse_link_ble_relay_connected() ? "Bluetooth mode" :
+             (b.state == MUSE_BLE_OFF ? "Off" : (b.state == MUSE_BLE_CONNECTED ? "Connected" : "On")));
 
     if (screen_only()) {
         set_val(s_home_sound, "%d%%", muse_settings_brightness());

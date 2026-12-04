@@ -63,6 +63,8 @@ typedef struct {
     int (*wifi_scan_results)(muse_wifi_ap_t *out, int max, uint32_t *gen);
     void (*ble_apply)(void);                      /* BLE phone setup setting changed */
     bool (*ble_started)(void);
+    bool (*ble_advertising)(void);
+    bool (*ble_relay_connected)(void);            /* phone L2CAP internet relay active */
     bool (*hatch_linked)(void);                   /* paired to a Hatch account */
     const char *(*sdk_token)(void);               /* the maker's SDK token, or NULL */
     bool (*sdk_token_set)(const char *token);     /* stores it and restarts; false if invalid */
@@ -123,6 +125,8 @@ void muse_link_reset_setup(void);
 bool muse_link_wifi_get(char *ssid, char *pass);
 bool muse_link_wifi_set(const char *ssid, const char *pass);
 bool muse_link_ble_started(void);
+bool muse_link_ble_advertising(void);
+bool muse_link_ble_relay_connected(void);
 /* Requests on Link's session (noise_ctrl_req_* in main/noise_control.h); open returns 0 if down. */
 bool muse_link_req_ready(void);
 int64_t muse_link_req_open(const char *verb, const char *path, const char *const *headers, bool end_body,

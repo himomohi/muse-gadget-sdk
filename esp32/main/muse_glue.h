@@ -28,5 +28,6 @@ void muse_glue_start(void);
 void muse_glue_storage_ready(void);
 // From app_run(): boot Wi-Fi/VM connect is done; Muse may drive the radios.
 void muse_glue_link_ready(void);
+void muse_glue_ble_relay_changed(bool connected);
 // The LED backend for Muse builds: Link's status, shown on the display.
 void muse_glue_led_state(led_state_t state);

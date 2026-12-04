@@ -333,8 +333,20 @@ if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
     # 설정·조회와 보드 상태 코드는 크기 위주로 빌드한다.
     set_source_files_properties(
         "muse_settings_ui.c" "muse_settings.c" "muse_menu.c" "muse_keypad.c"
-        "muse_battery.c" "muse_pmu.c" "muse_locale.c" "muse_review.c"
+        "muse_battery.c" "muse_pmu.c" "muse_locale.c" "muse_locale_ui.c"
+        "muse_review.c" "muse_ble.c" "muse_options.c" "muse_options_ui.c"
+        "muse_options_json.c" "muse_latest_reply.c" "muse_desk_tools.c"
+        "muse_account_api.c" "muse_chat_text.c" "muse_text.c"
+        "muse_chat.c" "muse_chat_link.c" "muse_console.c" "muse_lang.c"
+        "muse_link.c" "muse_board.c" "muse_motion_core.c" "muse_motion.c"
+        "muse_state.c" "muse_input.c" "muse_voice.c" "muse_ui.c"
         PROPERTIES COMPILE_OPTIONS "-Os")
+    set_source_files_properties("muse_chat_session.cpp"
+        PROPERTIES COMPILE_OPTIONS "-Os;-Wno-format-truncation")
+    if(CONFIG_MUSE_AVATAR_ABYSSINIAN AND NOT custom_avatar)
+        set_source_files_properties("../../avatar/abyssinian/muse_pixel.c"
+            PROPERTIES COMPILE_OPTIONS "-Os")
+    endif()
 endif()
 
 if(CONFIG_MUSE_UI_FREEINK)

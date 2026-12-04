@@ -49,6 +49,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 
 #include "cJSON.h"
+#include "ble_relay.h"
 #include "config_store.h"
 #include "link_pairing.h"
 #include "factory_test.h"
@@ -854,6 +855,7 @@ static void shutdown_stack(bool release_memory) {
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "nimble_port_deinit failed: %s", esp_err_to_name(err));
     }
+    ble_relay_on_disconnect();
     s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
     s_subscribed = false;
     s_started = false;
@@ -1013,6 +1015,7 @@ static void on_sync(void) {
         return;
     }
     s_synced = true;
+    ble_relay_on_sync();
     start_advertising();
 }
 
@@ -1021,6 +1024,7 @@ static void on_reset(int reason) {
     s_synced = false;
     s_advertising_active = false;
     s_plaintext_status_blocked = false;
+    ble_relay_on_disconnect();
     rx_reset();
     link_pairing_reset();
     factory_test_on_disconnect();
@@ -1048,7 +1052,11 @@ void ble_server_start(const char *device_name, const ble_callbacks_t *cb) {
         ESP_LOGE(TAG, "failed to create RX mutex");
         return;
     }
-    s_tx_mutex = xSemaphoreCreateMutex();
+    if (!s_tx_mutex) s_tx_mutex = xSemaphoreCreateMutex();
+    if (!s_tx_mutex) {
+        ESP_LOGE(TAG, "failed to create TX mutex");
+        return;
+    }
     s_shutting_down = false;
     s_synced = false;
     s_advertising_enabled = false;
@@ -1067,7 +1075,11 @@ void ble_server_start(const char *device_name, const ble_callbacks_t *cb) {
     }
 #endif
 
-    nimble_port_init();
+    esp_err_t init_err = nimble_port_init();
+    if (init_err != ESP_OK) {
+        ESP_LOGE(TAG, "nimble_port_init failed: %s", esp_err_to_name(init_err));
+        return;
+    }
     ble_svc_gap_init();
     ble_svc_gatt_init();
 

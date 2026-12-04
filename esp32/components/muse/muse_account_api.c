@@ -64,10 +64,7 @@ static int fetch(const char *auth, resp_t *r)
         .crt_bundle_attach = esp_crt_bundle_attach,
         .disable_auto_redirect = true,
     };
-    network_proxy_config_t proxy;
-    network_proxy_get_active(&proxy);
-    bool use_proxy = proxy.type != NETWORK_PROXY_OFF;
-    network_proxy_wipe(&proxy, sizeof(proxy));
+    bool use_proxy = network_proxy_has_custom_route();
     esp_transport_handle_t transport = use_proxy ? network_proxy_http_transport(true) : NULL;
     if (use_proxy && !transport) return 0;
 #if CONFIG_ESP_HTTP_CLIENT_ENABLE_CUSTOM_TRANSPORT

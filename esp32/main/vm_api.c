@@ -141,10 +141,7 @@ static int http_json(const char *url, esp_http_client_method_t method,
         .crt_bundle_attach = esp_crt_bundle_attach,
         .disable_auto_redirect = true,
     };
-    network_proxy_config_t proxy;
-    network_proxy_get_active(&proxy);
-    bool use_proxy = proxy.type != NETWORK_PROXY_OFF;
-    network_proxy_wipe(&proxy, sizeof(proxy));
+    bool use_proxy = network_proxy_has_custom_route();
     esp_transport_handle_t transport = use_proxy ? network_proxy_http_transport(strncasecmp(url, "https://", 8) == 0) : NULL;
     if (use_proxy && !transport) return VM_API_ERR_FAILED;
 #if CONFIG_ESP_HTTP_CLIENT_ENABLE_CUSTOM_TRANSPORT

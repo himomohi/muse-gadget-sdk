@@ -927,4 +927,14 @@ endif
             about half a second at 2 Mb/s, enough for a keyframe and the
             frames behind it.
 
+    config MUSE_BLE_RELAY
+        bool "Automatic phone BLE companion and L2CAP internet relay fallback"
+        depends on MUSE_ENABLED && BT_NIMBLE_ENABLED
+        default n
+        help
+            Keeps the authenticated BLE companion service advertising after
+            boot so a paired phone companion app (MuseBLEBridge) reconnects
+            automatically and provides an L2CAP CoC TCP relay when Wi-Fi is
+            off or unavailable. End-to-end TLS and Noise remain on the ESP32.
+
 endmenu

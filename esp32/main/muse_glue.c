@@ -35,6 +35,7 @@
 #include "freertos/task.h"
 
 #include "app.h"
+#include "ble_relay.h"
 #include "ble_server.h"
 #include "config_store.h"
 #include "identity.h"
@@ -54,6 +55,7 @@
 
 #include "muse_ble.h"
 #include "muse_board.h"
+#include "muse_chat.h"
 #include "muse_input.h"
 #include "muse_link.h"
 #include "muse_mem.h"
@@ -428,6 +430,14 @@ static bool op_ble_started(void) {
     return ble_server_is_started();
 }
 
+static bool op_ble_advertising(void) {
+    return ble_server_is_advertising();
+}
+
+static bool op_ble_relay_connected(void) {
+    return ble_relay_is_connected();
+}
+
 static bool op_hatch_linked(void) {
     return s_linked;
 }
@@ -470,6 +480,8 @@ static const muse_link_ops_t s_ops = {
     .wifi_scan_results = op_wifi_scan_results,
     .ble_apply = op_ble_apply,
     .ble_started = op_ble_started,
+    .ble_advertising = op_ble_advertising,
+    .ble_relay_connected = op_ble_relay_connected,
     .hatch_linked = op_hatch_linked,
     .sdk_token = identity_sdk_token,
     .sdk_token_set = op_sdk_token_set,
@@ -599,12 +611,14 @@ static void keeper_task(void *arg) {
     bool napped = false;
     bool wifi_stopped = false;
     bool setup_done = config_setup_complete();
+#if !CONFIG_MUSE_BLE_RELAY
     if (setup_done && muse_settings_ble_on()) {
         // Registered devices boot with the phone companion off; the settings
         // switch turns it on until the next restart.
         ESP_LOGI(TAG, "registered; phone setup BLE off at boot");
         muse_settings_set_ble_on(false);
     }
+#endif
     stack_monitor_t stack = STACK_MONITOR_INIT;
 
     for (;;) {
@@ -624,15 +638,27 @@ static void keeper_task(void *arg) {
             // Once registered the phone is done with BLE, so stop the
             // companion; the settings switch can turn it back on.
             bool done = config_setup_complete();
+#if CONFIG_MUSE_BLE_RELAY
+            if (done != setup_done) {
+                pending |= KEEP_BLE;
+            }
+#else
             if (done && !setup_done && muse_settings_ble_on()) {
                 ESP_LOGI(TAG, "setup complete; turning phone setup BLE off");
                 muse_settings_set_ble_on(false);
                 pending |= KEEP_BLE;
             }
+#endif
             setup_done = done;
         }
         if (pending & KEEP_BLE) {
+#if CONFIG_MUSE_BLE_RELAY
+            // Keep the authenticated companion discoverable after setup so the
+            // paired phone app auto-connects and takes over if Wi-Fi drops.
+            app_ble_companion_set(muse_settings_ble_on() || setup_done);
+#else
             app_ble_companion_set(muse_settings_ble_on());
+#endif
         }
         if (pending & KEEP_WIFI) {
             backoff = RETRY_MIN_US;
@@ -655,6 +681,16 @@ static void keeper_task(void *arg) {
             if ((!wifi_stopped || wifi_mgr_is_connected()) && app_wifi_nap()) {
                 ESP_LOGI(TAG, "wifi %s; disconnecting", have ? "off" : "forgotten");
                 wifi_stopped = true;
+#if CONFIG_MUSE_BLE_RELAY
+                // Automatically enter Bluetooth mode when Wi-Fi is turned off.
+                if (!muse_settings_ble_on()) {
+                    muse_settings_set_ble_on(true);
+                }
+                app_ble_companion_set(true);
+                if (ble_relay_is_connected()) {
+                    muse_hatch_config_changed();
+                }
+#endif
             }
             joined_gen = s_creds_gen;
             s_away = false;
@@ -802,6 +838,13 @@ void muse_glue_storage_ready(void) {
 
 void muse_glue_link_ready(void) {
     xEventGroupSetBits(s_ready, BIT_LINK);
+}
+
+void muse_glue_ble_relay_changed(bool connected) {
+    if (connected && !wifi_mgr_is_connected()) {
+        muse_hatch_config_changed();
+        muse_state_poke();
+    }
 }
 
 void muse_glue_led_state(led_state_t state) {

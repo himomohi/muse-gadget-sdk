@@ -45,6 +45,10 @@ void ble_store_config_init(void);
 static const ble_uuid128_t SVC_UUID = MUSE_UUID(0x01);
 static const ble_uuid128_t CMD_UUID = MUSE_UUID(0x02);
 static const ble_uuid128_t STATUS_UUID = MUSE_UUID(0x03);
+#if CONFIG_MUSE_BLE_RELAY
+static const ble_uuid128_t RELAY_PSM_UUID = MUSE_UUID(0x04);
+#define MUSE_BLE_RELAY_PSM 0x0081
+#endif
 
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_status_handle;
@@ -96,12 +100,13 @@ static int build_status(char *out, size_t len)
                     "{\"name\":\"%s\",\"fw\":\"%s\",\"battery\":%d,"
                     "\"wifi\":{\"on\":%s,\"state\":\"%s\",\"ssid\":\"%s\",\"ip\":\"%s\",\"rssi\":%d},"
                     "\"hatch\":{\"host\":\"%s\",\"vm\":\"%s\",\"token\":%s,\"state\":\"%s\"},"
-                    "\"link\":{\"paired\":%s,\"state\":\"%s\"},"
+                    "\"link\":{\"paired\":%s,\"state\":\"%s\"},\"relay\":%s,"
                     "\"volume\":%d,\"speaker\":%s,\"mic_gain\":%d,\"brightness\":%d,\"sleep\":%d,\"last\":\"%s\"}",
                     s_name, esp_app_get_description()->version, p.battery_pct,
                     muse_settings_wifi_on() ? "true" : "false", wifi_state_name(w.state), ssid_e, w.ip, w.rssi,
                     host_e, vm_e, muse_settings_hatch_token_len() ? "true" : "false", muse_hatch_state_name(h.state),
                     muse_link_hatch_linked() ? "true" : "false", muse_link_state_name(muse_link_state()),
+                    muse_link_ble_relay_connected() ? "true" : "false",
                     muse_settings_volume(), muse_settings_speaker_on() ? "true" : "false",
                     muse_settings_mic_gain(), muse_settings_brightness(),
                     muse_settings_sleep_s(), last_e);
@@ -133,7 +138,9 @@ static void run_command(char *cmd)
     int n;
     const char *res = "ok";
 
-    if (!strcmp(cmd, "wifi.ssid")) {
+    if (!strcmp(cmd, "wifi.on") && parse_int(v, 0, 1, &n)) {
+        muse_settings_set_wifi_on(n);
+    } else if (!strcmp(cmd, "wifi.ssid")) {
         strlcpy(s_pending_ssid, v, sizeof(s_pending_ssid));
         s_pending_pass[0] = '\0';
     } else if (!strcmp(cmd, "wifi.pass")) {
@@ -213,10 +220,17 @@ static int on_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *
     (void)attr;
     (void)arg;
     if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-        char buf[512];
-        int n = build_status(buf, sizeof(buf));
-        n = n < (int)sizeof(buf) ? n : (int)sizeof(buf) - 1;
-        return os_mbuf_append(ctxt->om, buf, n) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+        enum { STATUS_MAX = 768 };
+        char *buf = malloc(STATUS_MAX);
+        if (!buf) {
+            return BLE_ATT_ERR_INSUFFICIENT_RES;
+        }
+        int n = build_status(buf, STATUS_MAX);
+        int rc = (n >= 0 && n < STATUS_MAX && os_mbuf_append(ctxt->om, buf, n) == 0)
+                     ? 0
+                     : BLE_ATT_ERR_INSUFFICIENT_RES;
+        free(buf);
+        return rc;
     }
     if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
         char *cmd = malloc(CMD_MAX + 1);
@@ -238,6 +252,20 @@ static int on_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *
     return BLE_ATT_ERR_UNLIKELY;
 }
 
+#if CONFIG_MUSE_BLE_RELAY
+static int on_relay_psm_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn;
+    (void)attr;
+    (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_READ_CHR) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    uint8_t psm[2] = { (uint8_t)(MUSE_BLE_RELAY_PSM & 0xFF), (uint8_t)(MUSE_BLE_RELAY_PSM >> 8) };
+    return os_mbuf_append(ctxt->om, psm, sizeof(psm)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+}
+#endif
+
 static const struct ble_gatt_svc_def SERVICES[] = {
     {
         .type = BLE_GATT_SVC_TYPE_PRIMARY,
@@ -255,6 +283,13 @@ static const struct ble_gatt_svc_def SERVICES[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN |
                          BLE_GATT_CHR_F_NOTIFY,
             },
+#if CONFIG_MUSE_BLE_RELAY
+            {
+                .uuid = &RELAY_PSM_UUID.u,
+                .access_cb = on_relay_psm_access,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN,
+            },
+#endif
             { 0 },
         },
     },
@@ -346,19 +381,16 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
 
 void muse_ble_apply(void)
 {
-    if (!muse_settings_ble_on() && s_conn != BLE_HS_CONN_HANDLE_NONE && s_secure) {
-        /* Drop a phone-setup session; the Muse app's unencrypted setup link stays. */
+    if (!muse_settings_ble_on() && s_conn != BLE_HS_CONN_HANDLE_NONE && s_secure
+#if CONFIG_MUSE_BLE_RELAY
+        && !muse_link_ble_relay_connected()
+#endif
+    ) {
+        /* Drop a phone-setup session; keep an active BLE relay fallback or
+         * the Muse app's unencrypted setup link. */
         ble_gap_terminate(s_conn, BLE_ERR_REM_USER_CONN_TERM);
     }
     muse_link_ble_apply();
-}
-
-/* Link advertises while it is unpaired regardless of the setting. */
-static bool link_advertising(void)
-{
-    muse_link_state_t st = muse_link_state();
-    return !muse_link_hatch_linked() &&
-           (st == MUSE_LINK_UNPAIRED || st == MUSE_LINK_PAIRING || st == MUSE_LINK_CONFIRM);
 }
 
 void muse_ble_status(muse_ble_status_t *out)
@@ -366,12 +398,12 @@ void muse_ble_status(muse_ble_status_t *out)
     out->passkey = s_passkey;
     out->secure = s_secure;
     strlcpy(out->name, s_name[0] ? s_name : "Muse", sizeof(out->name));
-    if (!muse_link_ble_started() || !(muse_settings_ble_on() || link_advertising())) {
-        out->state = s_conn != BLE_HS_CONN_HANDLE_NONE ? MUSE_BLE_CONNECTED : MUSE_BLE_OFF;
-    } else if (s_conn != BLE_HS_CONN_HANDLE_NONE) {
+    if (s_conn != BLE_HS_CONN_HANDLE_NONE) {
         out->state = MUSE_BLE_CONNECTED;
-    } else {
+    } else if (muse_link_ble_advertising()) {
         out->state = MUSE_BLE_ADVERTISING;
+    } else {
+        out->state = MUSE_BLE_OFF;
     }
 }
 

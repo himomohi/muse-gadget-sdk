@@ -138,6 +138,16 @@ bool muse_link_ble_started(void)
     return s_ops && s_ops->ble_started && s_ops->ble_started();
 }
 
+bool muse_link_ble_advertising(void)
+{
+    return s_ops && s_ops->ble_advertising && s_ops->ble_advertising();
+}
+
+bool muse_link_ble_relay_connected(void)
+{
+    return s_ops && s_ops->ble_relay_connected && s_ops->ble_relay_connected();
+}
+
 bool muse_link_req_ready(void)
 {
     return s_ops && s_ops->req_ready && s_ops->req_ready();
@@ -206,7 +216,7 @@ bool muse_wifi_connected(void)
 {
     muse_wifi_status_t w;
     muse_wifi_status(&w);
-    return w.state == MUSE_WIFI_CONNECTED;
+    return w.state == MUSE_WIFI_CONNECTED || muse_link_ble_relay_connected();
 }
 
 static muse_wifi_power_t s_power_level = MUSE_WIFI_FULL;

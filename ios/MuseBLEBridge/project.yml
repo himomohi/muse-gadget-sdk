@@ -1,0 +1,34 @@
+name: MuseBLEBridge
+options:
+  bundleIdPrefix: com.himomohi
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 76Z7422BHZ
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.9"
+targets:
+  MuseBLEBridge:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.himomohi.museblebridge
+        INFOPLIST_KEY_CFBundleDisplayName: "Muse 브리지"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Muse 기기와 블루투스로 연결해 Wi-Fi가 꺼져 있을 때 인터넷 연결을 자동으로 중계합니다."
+        GENERATE_INFOPLIST_FILE: YES
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: "Muse 브리지"
+        UIBackgroundModes:
+          - bluetooth-central
+        NSBluetoothAlwaysUsageDescription: "Muse 기기와 블루투스로 연결해 Wi-Fi가 꺼져 있을 때 인터넷 연결을 자동으로 중계합니다."
+        UILaunchScreen: {}

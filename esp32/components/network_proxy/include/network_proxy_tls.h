@@ -19,6 +19,10 @@ extern "C" {
 // Memory-only snapshot: transport tasks never read NVS.
 void network_proxy_set_active(const network_proxy_config_t *proxy);
 void network_proxy_get_active(network_proxy_config_t *out);
+// Optional custom TCP fallback (e.g. BLE L2CAP relay) used when proxy is OFF.
+void network_proxy_set_fallback(bool (*is_ready)(void),
+                                int (*open_fn)(const char *host, int port, int timeout_ms));
+bool network_proxy_has_custom_route(void);
 // Same return/ownership contract as esp_tls_conn_new_sync. Blocking TLS only.
 int network_proxy_tls_connect(const char *host, int hostlen, int port,
                                const esp_tls_cfg_t *cfg, esp_tls_t *tls);

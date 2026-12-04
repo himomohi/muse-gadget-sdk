@@ -557,6 +557,34 @@ int main(void) {
         self.assertIn('"setup_complete"', body)
         self.assertIn("clear_and_verify", body)
 
+    def test_ble_server_start_guards_tx_mutex_and_nimble_init(self) -> None:
+        ble = BLE_SERVER_C.read_text()
+        start = _function_body(ble, "void ble_server_start(")
+        app_start = _function_body(APP_C.read_text(), "static void start_ble_setup_server_if_needed(")
+
+        self.assertIn("if (!s_tx_mutex) s_tx_mutex = xSemaphoreCreateMutex();", start)
+        self.assertIn("if (!s_tx_mutex) {", start)
+        self.assertIn("esp_err_t init_err = nimble_port_init();", start)
+        self.assertIn("if (init_err != ESP_OK) {", start)
+        self.assertLess(start.index("if (init_err != ESP_OK) {"), start.index("s_started = true;"))
+        self.assertIn("s_ble_started = ble_server_is_started();", app_start)
+        self.assertNotIn("s_ble_started = true;", app_start)
+
+    def test_muse_ble_status_tracks_real_advertising_and_ui_updates_icon_color(self) -> None:
+        muse_ble = (ROOT / "components" / "muse" / "muse_ble.c").read_text()
+        status_fn = _function_body(muse_ble, "void muse_ble_status(muse_ble_status_t *out)")
+        access_fn = _function_body(muse_ble, "static int on_access(")
+        muse_glue = (ROOT / "main" / "muse_glue.c").read_text()
+        muse_ui = (ROOT / "components" / "muse" / "muse_ui.c").read_text()
+
+        self.assertIn("muse_link_ble_advertising()", status_fn)
+        self.assertIn(".ble_advertising = op_ble_advertising,", muse_glue)
+        self.assertIn("ble_server_is_advertising()", muse_glue)
+        # STATUS read refuses truncated JSON instead of clamping mid-object.
+        self.assertIn("n >= 0 && n < STATUS_MAX", access_fn)
+        # Status bar Bluetooth icon tracks state transitions so color updates on connect.
+        self.assertIn("if ((int)b.state != s_shown_ble)", muse_ui)
+
 
 if __name__ == "__main__":
     unittest.main()

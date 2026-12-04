@@ -49,6 +49,7 @@ set(GADGET_SRCS
     "pairing_signer_policy.c"
     "pairing_transcript.c"
     "factory_test.c"
+    "ble_relay.c"
 )
 
 set(GADGET_REQUIRES
@@ -157,8 +158,13 @@ if(CONFIG_HOMEHUB_VOICE)
 endif()
 
 if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
-    # 초기 페어링 코드를 줄여 기존 4 MiB 앱 슬롯에 서명 이미지를 담는다.
-    set_source_files_properties("link_pairing.c" PROPERTIES COMPILE_OPTIONS "-Os")
+    # 비실시간 제어·페어링 코드를 줄여 기존 4 MiB 앱 슬롯에 서명 이미지를 담는다.
+    set_source_files_properties(
+        "link_pairing.c" "app.c" "muse_glue.c" "ble_server.c" "ble_commands.c"
+        "ble_relay.c" "vm_api.c" "wifi_mgr.c" "wifi_known.c" "ota.c"
+        "net_discovery.c" "noise_control.cpp" "noise_tunnel.cpp"
+        "image_fetch.c" "bug_report.c" "config_store.c"
+        PROPERTIES COMPILE_OPTIONS "-Os")
 endif()
 
 idf_component_register(
