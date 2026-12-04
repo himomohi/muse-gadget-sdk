@@ -24,3 +24,10 @@
   - 호스트 단위 테스트 2차 묶음(`PYTHONPATH=tests CC='cc -Wno-error=deprecated-declarations'`, `test_lcd_flush_wait.py`, `test_lcd_band_wait.py`, `test_lcd_bands_recovery.py`, `test_lcd_tearing_effect.py`, `test_motion.py`, `test_hamster_avatar_selection.py`, `test_hamster_renderer.py`, `test_link_vm_api.py`, `test_link_tls_resume.py`, `test_muse_ble_gate.py`, `test_owner_data.py`, `test_owner_reset.py`, `test_muse_voice_note.py`) 66건 통과
 - 미검증 경계:
   - 실기기 플래시, 1.75C 실기기 터치·음성·모션·패널 절전, BLE L2CAP CoC iOS 릴레이 실연동, `ios/MuseBLEBridge` Xcode 빌드는 이번 업데이트에서 실행하지 않았다.
+
+## 병합 후 1.75C 후속 개선 및 실기기 검증 (2026-12-04 오후)
+
+- `80e2f5d` (33 ms 프레임·셀 차분·Wi-Fi/BLE 공존·BLE 릴레이 8청크 버스트·-O2 핫패스 복원): 호스트 113건·시뮬레이터 72/72 통과, 1.75C 실기기 플래시·정상 부팅(`wifi=up ble=off`, `33 ms frames`, `corr 0.98`) 확인.
+- `89191e4` (도구 `글자 크기` 슬라이더·한국어 5단계 배율 스케일링·대기 중 3 Hz `.`→`..`→`...` 로딩 애니메이션·한국어 `turn_detach()` 영문 임시 안내 억제·누락 번역 3건 추가): 시뮬레이터 72/72 통과 및 실기기 플래시 확인.
+- `41ef62b` · `b17d17c` (음성 메모 오디오 전용 전송 + 한국어 1.75C 정식 `RIFF`/`data` WAV 길이 헤더 `muse_hatch_turn_begin_sized`로 `0:00` 해결 + 실측 `loud1s -31.1 dBFS, peak -14.5 dBFS @ 30 dB` 기반 `mic_gain` `36 dB` 튜닝): 호스트 91건·시뮬레이터 72/72 통과, 1.75C 서명 이미지 `0x3f1000`바이트(`0xf000` 여유), 실기기 플래시 및 USB 콘솔 `>mic.gain=36` / `hatch: Connected` / `wifi=up ws=up ble=off` 확인.
+- 향후 `upstream/main` 병합 시 위 모든 커스터마이징을 누락 없이 유지하기 위한 기준표는 [`FEATURE_MAP.md`](FEATURE_MAP.md)의 **포크 전용 커스터마이징 보존 목록 (`F01`~`F10`)** 과 **Merge Hotspots**를 따른다.
