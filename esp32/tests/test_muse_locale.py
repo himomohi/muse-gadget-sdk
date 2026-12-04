@@ -105,7 +105,7 @@ int main(void) {
                                check=True, capture_output=True, text=True)
                 subprocess.run([str(exe)], check=True)
 
-    def test_korean_voice_note_head_includes_korean_stt_hint(self):
+    def test_korean_voice_note_head_sends_audio_only(self):
         code = r'''
 #include <stdio.h>
 #include <assert.h>
@@ -131,8 +131,7 @@ int main(void) {
             out = subprocess.check_output([str(exe)], text=True)
         payload = json.loads(out)
         self.assertEqual(payload['node_id'], 'homelink-123456')
-        self.assertIn('한국어', payload['message'])
-        self.assertEqual(len(payload['items']), 2)
-        self.assertEqual(payload['items'][0]['type'], 'text')
-        self.assertIn('한국어', payload['items'][0]['text'])
-        self.assertEqual(payload['items'][1]['filename'], 'voice_note.wav')
+        self.assertEqual(payload['message'], '')
+        self.assertEqual(len(payload['items']), 1)
+        self.assertEqual(payload['items'][0]['type'], 'file')
+        self.assertEqual(payload['items'][0]['filename'], 'voice_note.wav')

@@ -118,18 +118,10 @@ static inline size_t muse_chat_node_field(char *out, size_t cap, const char *nod
 
 /* A voice note is a POST /chat/stream body: the head (muse_note_head:
  * {"node_id":..., then NOTE_FIELDS), a base64 WAV, NOTE_TAIL. */
-#if CONFIG_MUSE_LANGUAGE_KOREAN
-#define MUSE_NOTE_KO_HINT "한국어 음성입니다. 한국어로 전사하고 한국어로 답해주세요."
-#define MUSE_NOTE_FIELDS \
-    "\"message\":\"" MUSE_NOTE_KO_HINT "\",\"output_modality\":\"text\",\"device\":\"" MUSE_CHAT_SPOKEN_DEVICE "\"," \
-    "\"items\":[{\"type\":\"text\",\"text\":\"" MUSE_NOTE_KO_HINT "\"},{\"type\":\"file\"," \
-    "\"mime_type\":\"audio/wav\",\"filename\":\"voice_note.wav\",\"data_base64\":\""
-#else
 #define MUSE_NOTE_FIELDS \
     "\"message\":\"\",\"output_modality\":\"text\",\"device\":\"" MUSE_CHAT_SPOKEN_DEVICE "\"," \
     "\"items\":[{\"type\":\"file\"," \
     "\"mime_type\":\"audio/wav\",\"filename\":\"voice_note.wav\",\"data_base64\":\""
-#endif
 #define MUSE_HATCH_NOTE_TAIL "\"}]}"
 #define MUSE_NOTE_HEAD_MAX (1 + 16 + MUSE_CHAT_NODE_MAX + sizeof(MUSE_NOTE_FIELDS))
 
