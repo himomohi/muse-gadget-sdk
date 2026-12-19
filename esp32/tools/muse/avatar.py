@@ -83,7 +83,7 @@ COPY_IGNORE = ("build", "build-*", "managed_components", "dependencies.lock", "s
 # The directories beside esp32/ that its firmware build reads (mgcommands.h, the shared session and
 # setup code, the codecs and the video decoders), copied beside the copy. tests/test_avatar_install.py
 # checks that every path outside esp32/ the build files name is in one of them.
-SDK_DIRS = ("portable", "protocols", "xplat")
+SDK_DIRS = ("protocols", "xplat")
 PROMPT = os.path.join(HERE, "avatar_prompt.md")
 API = ("muse_pixel_accent", "muse_pixel_render", "muse_pixel_set_size", "muse_pixel_scale")
 FIX_ROUNDS = 2
@@ -101,24 +101,32 @@ BOARDS = {
     "Waveshare ESP32-S3-Touch-LCD-1.46": "146",
     "Waveshare ESP32-S3-Touch-AMOLED-2.16": "s3-216",
     "Waveshare ESP32-S3-Touch-AMOLED-2.06": "s3-206",
+    "Waveshare ESP32-S3-RLCD-4.2": "rlcd42",
     "Waveshare ESP32-S3-Touch-AMOLED-1.43": "143",
     "LilyGO T-Display-S3 AMOLED 1.75": "lilygo175",
+    "LilyGO T-Embed CC1101": "tembed-cc1101",
     "AIPI Lite": "aipi",
     "ALIENTEK ATK-DNESP32S3-BOX": "atk-box",
     "ALIENTEK ATK-DNESP32S3-BOX2": "atk-box2",
     "OSTB EchoEar-2ST": "echoear",
+    "Espressif ESP-VoCat v1.2": "esp-vocat-1.2",
     "Waveshare ESP32-C6-Touch-AMOLED-1.8": "c6",
     "Waveshare ESP32-S3-Touch-AMOLED-1.8": "s3-18",
     "Waveshare ESP32-C6-Touch-AMOLED-2.06": "c6-206",
+    "Seeed Wio Tracker L2": "l2",
     "Seeed SenseCAP Watcher": "watcher",
     "M5Stack StickS3": "sticks3",
     "Elecrow CrowPanel Advance 4.3 V1.3": "crowpanel-43",
     "M5Stack Cardputer ADV": "cardputer-adv",
+    "M5Stack Cardputer v1.1": "cardputer-v11",
     "M5Stack AtomS3 + Atomic Voice Base": "atoms3",
     "M5Stack StickC Plus2": "plus2",
     "M5Stack StopWatch": "stopwatch",
     "M5Stack TriviaPOD": "triviapod",
     "Seeed XIAO ESP32-S3 1.47 Touch Display": "xiao147",
+    "Seeed XIAO AMOLED 2.05": "xiao-amoled-205",
+    "Seeed XIAO AMOLED 1.75": "xiao-amoled-175",
+    "Seeed XIAO AMOLED 2.16": "xiao-amoled-216",
     "M5Stack CoreS3": "cores3",
     "M5Stack CoreS3 Lite": "cores3lite",
     "M5Stack Stack-Chan": "stackchan",
@@ -132,6 +140,7 @@ BOARDS = {
     "VN ESP32-S3 1.83-inch NV3023": "vn183",
     "FoloToy AI Passport": "ai-passport",
     "Waveshare ESP32-P4 3.5": "p4lcd35",
+    "Waveshare ESP32-P4 4.3": "p4lcd43",
     "Deotaland RoRoLee": "rorolee",
     "Waveshare ESP32-S3-Touch-LCD-1.9": "lcd19",
     "VIEWE SmartRing-Plus": "smartring-plus",
@@ -139,7 +148,9 @@ BOARDS = {
     "WeatherXM WG1200": "wg1200",
     "OpenGND S1": "opengnd-sku01",
 }
-CHAT_BOARDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "185b", "185c", "143c", "143", "146", "lilygo175", "aipi", "atk-box", "atk-box2", "box3", "sticks3", "watcher", "stopwatch", "triviapod", "xiao147", "cores3", "cores3lite", "stackchan", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "echoear", "p4lcd35", "rorolee", "lcd19", "smartring-plus", "s3lcd35", "wg1200", "opengnd-sku01")
+# Keep the existing keys for saved avatar builds and flash history.
+BOARD_ALIASES = {"ostb-echoear-2st": "echoear"}
+CHAT_BOARDS = ("k10", "s3", "s3n", "s3-18", "s3-216", "s3-206", "rlcd42", "185b", "185c", "143c", "143", "146", "lilygo175", "tembed-cc1101", "aipi", "atk-box", "atk-box2", "box3", "sticks3", "watcher", "stopwatch", "triviapod", "l2", "xiao147", "xiao-amoled-205", "xiao-amoled-175", "xiao-amoled-216", "cores3", "cores3lite", "stackchan", "crowpanel-43", "core2", "fnk0104b", "jc3248w535", "lcd7", "lcd128", "lcd349", "spotpear", "vn183", "echoear", "esp-vocat-1.2", "p4lcd35", "p4lcd43", "rorolee", "lcd19", "smartring-plus", "s3lcd35", "wg1200", "opengnd-sku01")
 # A board.sh case line: alias) profile=...; ...;;
 BOARD_LINE = re.compile(r"^\s*([\w.-]+)\)\s+profile=([\w.-]+);([^\n]*?);;", re.M)
 
@@ -207,7 +218,7 @@ def profile_fits(st, ble_audio, standalone):
 def family(key):
     """The board.sh aliases with key's profile (the same hardware): s3, s3-gadget and s3-video."""
     profiles = board_profiles()
-    return sorted(a for a, p in profiles.items() if p[0] == profiles[key][0]) if key in profiles else []
+    return sorted({BOARD_ALIASES.get(a, a) for a, p in profiles.items() if p[0] == profiles[key][0]}) if key in profiles else []
 
 
 def builds_here(key):
@@ -280,7 +291,7 @@ def check_board(st):
         raise Stop(f"The {name} can't chat over USB: it has no PSRAM, so it talks to Muse through Home "
                    "Link, and only in short replies. Ask Muse for the file yourself "
                    "(tools/muse/AVATAR_RECIPE.md), then run this with --reply FILE.", 2)
-    # Either reaches the Muse's VM, as muse_hatch_configured() says.
+    # Either reaches the Muse's VM, as muse_chat_configured() says.
     if not hatch.get("token") and not dev.get("link", {}).get("paired"):
         raise Stop(f"Your {name} isn't connected to your Muse: it isn't paired in the Muse app and has "
                    "no device token. Pair it in the Muse app (or set a device token with the setup page on test "
@@ -518,7 +529,7 @@ def copy_tree(dest):
 # board.sh's build options, in the order it adds their build directory suffixes. Keep it in step with
 # board.sh: test_profile_env_follows_board_sh runs board.sh's own code to check it.
 PROFILE_ENV = (("MUSE_VIDEO", "-video"), ("MUSE_CAMERA", "-camera"), ("MUSE_WAKEWORD", "-wakeword"),
-               ("MUSE_HID", "-hid"), ("MUSE_APPS", "-apps"), ("MUSE_MIRROR", "-mirror"),
+               ("MUSE_HID", "-hid"), ("MUSE_APPS", "-apps"), ("MUSE_CJK", "-cjk"), ("MUSE_MIRROR", "-mirror"),
                ("MUSE_BENCH", "-bench"), ("MUSE_POWER_TEST", "-power-test"))
 
 
@@ -1025,7 +1036,7 @@ def status():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--port", help="the board's serial port (found by itself when there's one board)")
-    ap.add_argument("--board", choices=sorted({a for b in BOARDS.values() for a in family(b)}),
+    ap.add_argument("--board", choices=sorted({a for b in BOARDS.values() for a in family(b)} | BOARD_ALIASES.keys()),
                     help="the board, if it doesn't answer yet: flashes s3, s3-18, aipi, box3, sticks3, stopwatch, cores3, core2, rorolee or watcher firmware with serial "
                          "chat first, or with --reply or --restore, the firmware to build; for a board that "
                          "answers, which of its firmware profiles it runs (s3-gadget or s3-video), when that "
@@ -1038,6 +1049,7 @@ def main():
     ap.add_argument("--restore", choices=("previous", "default"),
                     help="go back to your previous avatar or to the default one, checked, built and flashed like a new one")
     args = ap.parse_args()
+    args.board = BOARD_ALIASES.get(args.board, args.board)
     if sum(map(bool, (args.status, args.restore, args.reply, args.edit))) > 1:
         raise Stop("Use one of --status, --restore, --reply and --edit at a time.", 2)
     with lock():   # status reads, and --edit checks, what a run beside it could be changing

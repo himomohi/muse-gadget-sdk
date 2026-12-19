@@ -38,7 +38,7 @@ static void put_le(uint8_t *p, uint32_t v, int n)
     }
 }
 
-void muse_hatch_wav_header_sized(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate, uint32_t data_bytes)
+void muse_chat_wav_header_sized(uint8_t h[MUSE_CHAT_WAV_HEADER], uint32_t rate, uint32_t data_bytes)
 {
     uint32_t riff_size = data_bytes ? (data_bytes <= UINT32_MAX - 36u ? 36u + data_bytes : UINT32_MAX) : UINT32_MAX;
     uint32_t chunk_size = data_bytes ? data_bytes : UINT32_MAX;
@@ -56,12 +56,12 @@ void muse_hatch_wav_header_sized(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate
     put_le(h + 40, chunk_size, 4);
 }
 
-void muse_hatch_wav_header(uint8_t h[MUSE_HATCH_WAV_HEADER], uint32_t rate)
+void muse_chat_wav_header(uint8_t h[MUSE_CHAT_WAV_HEADER], uint32_t rate)
 {
-    muse_hatch_wav_header_sized(h, rate, 0);
+    muse_chat_wav_header_sized(h, rate, 0);
 }
 
-size_t muse_hatch_base64(const uint8_t *in, size_t n, char *out)
+size_t muse_chat_base64(const uint8_t *in, size_t n, char *out)
 {
     static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     char *o = out;
@@ -84,7 +84,7 @@ size_t muse_hatch_base64(const uint8_t *in, size_t n, char *out)
 }
 
 /* Last CAPTION_CHARS characters of `src`, starting on a word boundary when possible. */
-void muse_hatch_tail_words(const char *src, char *out, size_t cap)
+void muse_chat_tail_words(const char *src, char *out, size_t cap)
 {
     size_t len = strlen(src);
     const char *p = src;
@@ -268,7 +268,7 @@ static bool caption_at(const char *text, size_t at, char *out, size_t cap, uint6
 
 /* The page is wrapped from the reply as Muse sent it, so `at` and the page
  * turns stay in step with the speech; only the page shown loses its Markdown. */
-bool muse_hatch_caption_at(const char *text, size_t at, char *out, size_t cap)
+bool muse_chat_caption_at(const char *text, size_t at, char *out, size_t cap)
 {
     uint64_t wrapped = 0;
     bool found = caption_at(text, at, out, cap, &wrapped);
@@ -282,7 +282,7 @@ bool muse_hatch_caption_at(const char *text, size_t at, char *out, size_t cap)
 /*
  * Pages of up to `lines` whole lines, each also fitting `cap` bytes (a page of
  * CJK, three bytes a character, can hold fewer lines than the layout). As in
- * muse_hatch_caption_at, a page's last line starts the next one, so paging
+ * muse_chat_caption_at, a page's last line starts the next one, so paging
  * through shows every line.
  */
 int muse_chat_caption_page(const char *text, int page, char *out, size_t cap)
@@ -375,7 +375,7 @@ static size_t escape_some(const char **src, char *out, size_t cap)
 }
 
 /* Each line goes out in one write, so other tasks' log lines land between lines, not inside them. */
-void muse_hatch_console(const char *type, const char *text, const char *fields, ...)
+void muse_chat_console(const char *type, const char *text, const char *fields, ...)
 {
     static unsigned seq;
     char line[CONSOLE_LINE];
@@ -408,7 +408,7 @@ void muse_hatch_console(const char *type, const char *text, const char *fields, 
     } while (text && *text);
 }
 
-size_t muse_hatch_unescape(char *s)
+size_t muse_chat_unescape(char *s)
 {
     char *o = s;
     for (const char *p = s; *p; p++) {

@@ -36,7 +36,7 @@ class BleRelayContractTest(unittest.TestCase):
         self.assertIn("network_proxy_has_custom_route(", proxy_src)
         self.assertIn("network_proxy_set_fallback(ble_relay_fallback_ready, ble_relay_open)", app_src)
         self.assertIn("Wi-Fi restored; switching VM session back from BLE relay", app_src)
-        self.assertIn("muse_hatch_config_changed()", glue_src)
+        self.assertIn("muse_chat_config_changed()", glue_src)
 
 
 if __name__ == "__main__":

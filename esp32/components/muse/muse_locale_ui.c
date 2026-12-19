@@ -2,6 +2,7 @@
 /* 한국어 글꼴을 기존 글꼴의 대체 글꼴로 연결한다. */
 #include "muse_locale_ui.h"
 
+#if CONFIG_MUSE_LANGUAGE_KOREAN
 LV_FONT_DECLARE(muse_font_ko_ui_20)
 LV_FONT_DECLARE(muse_font_ko_24)
 LV_FONT_DECLARE(muse_font_cjk_16)
@@ -35,3 +36,4 @@ const lv_font_t *muse_locale_font(const lv_font_t *font)
     }
     return font;
 }
+#endif

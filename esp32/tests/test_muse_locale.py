@@ -114,13 +114,13 @@ int main(void) {
     char head[MUSE_NOTE_HEAD_MAX];
     size_t n = muse_note_head(head, sizeof(head), "homelink-123456");
     assert(n > 0 && n < sizeof(head));
-    printf("%s%s\n", head, MUSE_HATCH_NOTE_TAIL);
+    printf("%s%s\n", head, MUSE_CHAT_NOTE_TAIL);
     return 0;
 }
 '''
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            (folder / 'muse_chat.h').write_text('#pragma once\ntypedef int muse_hatch_ev_t;\n')
+            (folder / 'muse_chat.h').write_text('#pragma once\ntypedef int muse_chat_ev_t;\n')
             (folder / 'test.c').write_text(code)
             exe = folder / 'note_head'
             subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',

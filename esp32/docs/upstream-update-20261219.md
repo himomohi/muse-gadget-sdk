@@ -1,0 +1,49 @@
+# 원본 업데이트 검증 (2026-12-19)
+
+- 원본 `facebookincubator/muse-gadget-sdk`의 `8b20ea35`에서 `31cc6f6c`까지 194개 커밋(`upstream/main`)을 `main`(`d02080db`)에 병합했다. 병합 직전 상태는 태그 `backup/pre-upstream-20261219`로 보존했다.
+- 기존 Waveshare 1.75C 포크 커스터마이징(`F01`~`F10`)은 모두 유지했다:
+  - 한국어 UI (`CONFIG_MUSE_UI_LANG_KO=y`, `translations/ko.json` 총 515개 항목, `muse_locale.c` 재생성, 비한국어 시뮬레이터 타깃용 `muse_locale_ui.c` `#if CONFIG_MUSE_LANGUAGE_KOREAN` 가드 추가)
+  - 아비시니안 고양이 v2·햄스터 절차형 아바타 + 셀 차분 + `33 ms` 프레임
+  - 1.75C 도구(`CONFIG_MUSE_DESK_TOOLS=y`) 및 답변 `글자 크기` 슬라이더
+  - 한국어 5단계 답변 글자 크기 배율 스케일링(`KO_READ_ZOOM` / `KO_HEARD_ZOOM`)
+  - 전송·대기 중 3 Hz `.` → `..` → `...` 로딩 애니메이션 및 한국어 `turn_detach()` 영문 임시 안내 억제
+  - 오디오 전용 음성 메모(`voice_note.wav`) + 정식 `RIFF`/`data` WAV 길이 헤더(`muse_chat_wav_header_sized()`, `muse_chat_turn_begin_sized()`) + `36 dB` 마이크 게인 기본값
+  - 하이브리드 Wi-Fi + BLE L2CAP CoC 릴레이 폴백(`CONFIG_MUSE_BLE_RELAY=y`, `wifi.on`, `ble_relay.{c,h}`, PSM `0x0081`) 및 Wi-Fi 연결 시 BLE 자동 해제
+  - 1.75C 명시적 AMOLED 패널 절전(`DISPOFF` → `SLPIN` → `120 ms` → `SLPOUT` → `120 ms` → `DISPON`)
+  - 4 MiB OTA 슬롯 fitting(`-Os` 기본 + 실시간 핫패스 `-O2` 유지 + 미사용 LVGL 옵션 비활성화)
+  - 장치 가이드 정책(`devices/guides/muse-waveshare-s3-175c.md`, 1,967 / 4,096바이트) 및 보안 규칙
+- 주요 원본 반영 사항:
+  - `093f5309`, `d073a1da`: 펌웨어 전반 `hatch` / `muse_hatch_*` 식별자를 `muse` / `muse_chat_*` / `vm_linked` / `device_token` / `server_host` / `vm_id`로 일괄 개명(포크의 `muse_hatch_wav_header_sized`, `muse_hatch_turn_begin_sized`, `muse_hatch_config_changed`도 동일 규칙으로 개명)
+  - `48a8db53` (`#575`): 커뮤니티 SDK 가젯의 기본 `node_id` 접두사를 `gadget-`으로 통일(`homelink-`는 Home Link 제품 전용). 구형(`#414` 이전) 미저장 `node_id` 설정은 첫 부팅 시 안전하게 페어링을 해제해 `gadget-` ID로 재페어링하도록 유도한다
+  - `16d5371a`: SDK 토큰 파일 로드(`~/.config/muse-gadgets/sdkconfig.sdk_token` 또는 `MUSE_SDK_TOKEN_FRAGMENT`) 및 빌드 로그 마스킹
+  - `09178706` (`#638`): 페어링·업데이트 확인 시 안내 표시 이후 시작된 새 입력만 허용
+  - `e72349af`: Link 설정 시 BLE 종료 이후 VM 세션 시작
+  - `295ead1f` (`#849`): 아바타 하단 리서치 진행 표시 및 소유자 캡션(`muse_state_set_caption_owned`)
+  - `d0ed95a0`: LVGL 9.6 업그레이드 및 확대 이미지 변환 영역 수정
+  - `face1d30`, `c069fefb`: 설정·홈·통화 훅의 weak 기본값 제거
+  - `4d673079`, `377a4ed5`: `mga_`·`mgr_`·`mgst_` 접두사 정적 검사(`tools/check_token_prefixes.py`) 추가
+- 주요 병합 충돌 및 호환성 해결(17개 충돌 파일):
+  - `Kconfig`, `muse_ble.c`, `muse_chat.h`, `muse_chat_link.c`, `muse_chat_priv.h`, `muse_chat_session.cpp`, `muse_chat_text.c`, `muse_link.h`, `muse_settings_ui.c`, `muse_ui.c`, `muse_voice.c`, `main/app.c`, `main/ble_server.c`, `main/muse_glue.c`, `simulator/src/sim_stubs.c`, `simulator/tests/settings_text_harness.c`, `tests/test_muse_chat_link_errors.py` 충돌 해결 및 `app.c` 끝단 마커 정리
+  - `muse_ui.c`의 `layout_heard()`에 원본 `reply_meets_rim()` 축소 루프를 통합하고, `muse_settings_ui.c`의 `showable()`에 `degree_only()`를 병합하며 `page()` 선번역(`T(title)`)을 유지했다
+  - `muse_ble.c`에 원본 `forget_link_secrets()`·`s_window_until_us = 0`과 포크의 `relay` 필드·`wifi.on` 명령·릴레이 연결 중 종료 보호를 함께 유지했다
+  - `muse_locale_ui.c` 본문을 `#if CONFIG_MUSE_LANGUAGE_KOREAN`으로 감싸 비한국어 시뮬레이터 타깃의 중복 정의를 해결하고, `confirm_disc_harness.c`·`test_simulator.py`에서 한국어 UI 문구(`나중에`, `다시 눌러 초기화`, `초기화 중...`)를 허용했다
+  - 포크 테스트(`test_muse_locale.py`, `muse_voice_note_harness.c`, `test_ble_relay.py`, `test_link_ble_lifecycle_contract.py`, `test_lcd_flush_wait.py`)를 개명된 심볼과 원본 `muse_lcd_bands.c` 구조(`s_band_gen`, `s_band_sending`, `muse_display_fault`)에 맞췄다
+- 1.75C 4 MiB OTA 슬롯 최적화 및 ESP-IDF v6.0.3 빌드 결과:
+  - 초기 병합 빌드에서는 LVGL 9.6에서 기본 켜진 `LV_BUILD_EXAMPLES`, `LV_USE_THEME_MONO` 및 미사용 위젯 영향으로 서명된 `muse-gadget.bin`이 `0x401000`바이트로 `0x400000` 슬롯을 `0x1000`바이트(4 KiB) 초과했다.
+  - `devices/sdkconfig.muse-waveshare-s3-175c`에서 `LV_BUILD_EXAMPLES`, `LV_USE_THEME_MONO` 및 firmware 미참조 LVGL 위젯 13종(`animimg`, `calendar`, `chart`, `dropdown`, `led`, `menu`, `msgbox`, `roller`, `span`, `spinbox`, `table`, `tabview`, `win`)을 비활성화해 모든 기능과 `-O2` 핫패스를 그대로 유지한 채 서명된 `muse-gadget.bin` **`0x3f1000`바이트(4,132,864바이트, 비서명 4,128,768바이트)** 로 `0xf000`바이트(61,440바이트, 1%) 여유를 확보했다.
+  - SDK 토큰을 빌드 디렉터리 전용 `0600` 프래그먼트(`sdkconfig.token`, 비추적)로 주입했고, 빌드 로그에 `No SDK token` 경고가 없음을 확인했다.
+- 검증 결과:
+  - `python3 tools/check_token_prefixes.py`: 통과
+  - 한국어·아비시니안·도구 SDL 시뮬레이터 CTest (`/tmp/muse-sim-20261219`, `-DMUSE_SIM_KOREAN=ON -DMUSE_SIM_ABYSSINIAN=ON -DMUSE_SIM_DESK_TOOLS=ON`): **96/96 통과**
+  - C++ 호스트 테스트(`DEVELOPER_DIR=/Applications/Xcode-27.3.0-Release.Candidate.app/Contents/Developer`, `HOST_SANITIZERS=""`, `test_link_ble_lifecycle_contract`, `test_muse_voice_note`, `test_muse_chat_session`, `test_muse_chat_link_note`, `test_pairing_fresh_press`, `test_setup_ble_before_vm`): **274/274 통과**
+  - `test_muse_chat_link_errors.py` (`CC=cc`): **62/62 통과**
+  - `test_lcd_*.py`: **32/32 통과**
+  - `test_muse_locale.py`: **5/5 통과**, `test_ble_relay.py`: **3/3 통과**
+  - 계약·렌더러·정책 묶음(`test_waveshare_175c_panel_sleep`, `test_muse_wifi_keeper`, `test_muse_caption_hint`, `test_muse_ble_gate`, `test_weak_symbols`, `test_abyssinian_renderer`, `test_hamster_renderer`, `test_link_device_description`, `test_owner_reset`, `test_motion`): 통과
+  - macOS 환경 경계: 손대지 않은 원본 `owner_data_harness.c`를 컴파일하는 `test_owner_data.py`는 AppleClang `-Werror,-Wunused-function`에서 정적 인라인 스텁 3건으로 실패하며, macOS AppleClang ASan 실행 시 `muse_voice_note base64`가 멈추는 현상은 `HOST_SANITIZERS=""`로 우회해 검증했다.
+- 실기기 플래시 및 부팅 확인(`/dev/cu.usbmodem1301`, MAC `80:45:6B:34:22:7C`):
+  - NVS 영역 삭제 없이 `@flash_args` 4개 영역(`bootloader.bin`, `partition-table.bin`, `ota_data_initial.bin`, `muse-gadget.bin`) 모두 `Hash of data verified` 통과 후 하드 리셋
+  - 부팅 확인: `1.0.0+gd02080db.dirty`, `Compile time: Dec 19 2026 23:14:02`, `ESP-IDF: v6.0.3`, `SDK token: 48 chars, sha256 af5c0b6d`, `UI up: 466x466, 320 px Muse, 33 ms frames`, `audio ready: 16000 Hz, 2 ch, vol 70, mic gain 36 dB`, `self-test @ 36 dB: corr 0.98`, `L2CAP CoC relay server listening on PSM 0x0081`, `tearing effect: refresh 16858 us`
+  - **#575 (`48a8db53`) 마이그레이션 동작 확인**: 기존 기기는 `#414` 이전 미저장 `node_id`(`homelink-34227c`) 설정이었기 때문에 첫 부팅에서 `set up with no node id at boot; unpairing for a fresh setup`으로 정상 해제되었으며, 현재 `MuseGadget-34227C`(`Ready to pair`, `ble=advertising`, `mic_gain=36`)로 1회 재페어링 대기 중이다.
+- 미검증 경계:
+  - Muse 앱에서 `MuseGadget-34227C` 1회 재페어링(`gadget-34227c` 신규 등록) 이후의 `wifi=up ws=up ble=off` 전환, 실제 한국어 음성 STT, 36 dB 발화 테스트 및 iOS BLE 릴레이 실연동은 사용자 재페어링 후 확인이 필요하다.
