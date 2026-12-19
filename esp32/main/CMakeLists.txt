@@ -254,14 +254,14 @@ if(CONFIG_MUSE_BOARD_WAVESHARE_S3_175C AND CONFIG_MUSE_LANGUAGE_KOREAN)
         "stack_monitor.c" "session_image.c" "session_image_core.c"
         "mg_face.c" "mg_face_core.c" "mg_face_jpeg.c"
         "pairing_signer_policy.c" "pairing_transcript.c" "factory_test.c"
-        "button.c" "led_status.c" "pixel_font.c"
+        "button.c" "led_status.c" "pixel_font.c" "noise_control.cpp"
         PROPERTIES COMPILE_OPTIONS "-Os")
     if(CONFIG_HOMEHUB_ERROR_REPORT)
         set_source_files_properties("error_report.c" PROPERTIES COMPILE_OPTIONS "-Os")
     endif()
     # 릴레이·음성 터널 경로는 전역 -Os 프로파일에서도 -O2를 유지한다.
     set_source_files_properties(
-        "ble_relay.c" "noise_control.cpp" "noise_tunnel.cpp"
+        "ble_relay.c" "noise_tunnel.cpp"
         PROPERTIES COMPILE_OPTIONS "-O2")
 endif()
 

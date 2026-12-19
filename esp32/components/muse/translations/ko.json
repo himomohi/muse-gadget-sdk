@@ -513,5 +513,10 @@
   "HEY MUSE HEARD - SPEAK NOW": "Hey Muse 감지 · 지금 말하기",
   "LISTENING TURNED OFF": "듣기가 꺼져 있습니다",
   "Pauses Muse for up to 3 minutes.": "최대 3분간 Muse를 중단합니다.",
-  "When on, Muse is visible to phones nearby. Set up Wi-Fi and your Muse account in the Muse app, or open tools/muse/ble_setup.html in Chrome, connect, and enter the code Muse shows to pair. Once set up, it takes Wi-Fi and account changes for 10 min after you turn it on.": "켜면 주변 휴대폰에서 Muse를 찾을 수 있습니다. Muse 앱이나 Chrome의 tools/muse/ble_setup.html에서 연결해 와이파이와 계정을 설정하세요. 설정 후 켜면 10분간 변경을 받습니다."
+  "When on, Muse is visible to phones nearby. Set up Wi-Fi and your Muse account in the Muse app, or open tools/muse/ble_setup.html in Chrome, connect, and enter the code Muse shows to pair. Once set up, it takes Wi-Fi and account changes for 10 min after you turn it on.": "켜면 주변 휴대폰에서 Muse를 찾을 수 있습니다. Muse 앱이나 Chrome의 tools/muse/ble_setup.html에서 연결해 와이파이와 계정을 설정하세요. 설정 후 켜면 10분간 변경을 받습니다.",
+  "CALL FAILED": "통화 실패",
+  "CALL FULL, CALL AGAIN": "통화 한도 · 다시 걸기",
+  "CALL TIME LIMIT": "통화 시간 종료",
+  "MUSE ENDED THE CALL": "Muse가 통화를 종료했습니다",
+  "MUSE DIDN'T TAKE THE CALL": "Muse가 통화를 받지 못했습니다"
 }

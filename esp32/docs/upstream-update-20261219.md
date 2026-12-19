@@ -46,4 +46,19 @@
   - 부팅 확인: `1.0.0+gd02080db.dirty`, `Compile time: Dec 19 2026 23:14:02`, `ESP-IDF: v6.0.3`, `SDK token: 48 chars, sha256 af5c0b6d`, `UI up: 466x466, 320 px Muse, 33 ms frames`, `audio ready: 16000 Hz, 2 ch, vol 70, mic gain 36 dB`, `self-test @ 36 dB: corr 0.98`, `L2CAP CoC relay server listening on PSM 0x0081`, `tearing effect: refresh 16858 us`
   - **#575 (`48a8db53`) 마이그레이션 동작 확인**: 기존 기기는 `#414` 이전 미저장 `node_id`(`homelink-34227c`) 설정이었기 때문에 첫 부팅에서 `set up with no node id at boot; unpairing for a fresh setup`으로 정상 해제되었으며, 현재 `MuseGadget-34227C`(`Ready to pair`, `ble=advertising`, `mic_gain=36`)로 1회 재페어링 대기 중이다.
 - 미검증 경계:
-  - Muse 앱에서 `MuseGadget-34227C` 1회 재페어링(`gadget-34227c` 신규 등록) 이후의 `wifi=up ws=up ble=off` 전환, 실제 한국어 음성 STT, 36 dB 발화 테스트 및 iOS BLE 릴레이 실연동은 사용자 재페어링 후 확인이 필요하다.
+  - 실제 한국어 음성 메모 `0:00` 해소·36 dB 발화 전사 정확도, 그리고 실시간 음성 통화(Muse VM 수락 및 스피커 음성 응답) 실사용 테스트는 사용자 확인이 필요하다.
+
+## 실시간 음성 통화 활성화 및 재페어링 실기기 검증 (2026-12-19 밤)
+
+- `devices/sdkconfig.muse-waveshare-s3-175c`에 `CONFIG_MUSE_REALTIME_VOICE=y`를 활성화했다(`CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM=y` 자동 선택).
+  - 조작 방식: **짧게 탭** = 실시간 음성 통화 시작/종료(스피커 음성 응답), **길게 누름** = 일반 음성 메모(텍스트 자막).
+- `components/muse/translations/ko.json`에 통화 안내 5종(`CALL FAILED`, `CALL FULL, CALL AGAIN`, `CALL TIME LIMIT`, `MUSE ENDED THE CALL`, `MUSE DIDN'T TAKE THE CALL`)을 추가해 총 520개 항목으로 `muse_locale.c`를 재생성했다.
+- 4 MiB OTA 슬롯 fitting(`0x3f1000`바이트, 여유 `0xf000` / 61,440바이트, `No SDK token` 경고 없음):
+  - `CONFIG_LV_USE_THEME_SIMPLE` 및 미참조 LVGL 위젯 7종(`arclabel`, `checkbox`, `grid`, `imagebutton`, `list`, `scale`, `spinner`) 추가 비활성화
+  - `CONFIG_BT_NIMBLE_LOG_LEVEL_ERROR=y`, `CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y` 적용(`CONFIG_LOG_DEFAULT_LEVEL_INFO=y` 유지)
+  - `muse_voice_call.cpp`, `muse_voice_call_core.c`, `muse_chat_session.cpp`, `noise_control.cpp`를 `-Os`로 전환하고 UI·오디오·아비시니안·`muse_voice.c`·`ble_relay.c`·`noise_tunnel.cpp`·LVGL(`lv_refr`, `draw/sw/*.c`)·`aes.c`는 `-O2` 유지
+- 검증 결과:
+  - `tests/test_muse_locale.py` + `tests/test_muse_voice_call.py` (`HOST_SANITIZERS=""`, Xcode `DEVELOPER_DIR`): **154/154 통과**, `check_token_prefixes.py` 통과
+  - 실기기 `/dev/cu.usbmodem1301` 4/4 영역 해시 검증 플래시(NVS 유지) 후 정상 부팅(`1.0.0+gec4f5d24.dirty`, `Dec 19 2026 23:31:49`, `node_id=gadget-34227c`, `SDK token: 48 chars, sha256 af5c0b6d`)
+  - 연결·오디오·힙 확인: `setup=done wifi=up ws=up raw=up ble=off`, `link.paired=true state=Online`, `hatch.state=Connected`, `rssi=-29`, `int=101K/62K min=93K dma=93K/62K psram=617K`, `33 ms frames`, `mic_gain=36`, `self-test corr 0.99`, `OTA image validated (control WS up)`
+

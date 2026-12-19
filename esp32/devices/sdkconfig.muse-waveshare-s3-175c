@@ -104,23 +104,38 @@ CONFIG_BT_NIMBLE_L2CAP_COC_SDU_BUFF_COUNT=8
 # CONFIG_BT_NIMBLE_PROX_SERVICE is not set
 # CONFIG_BT_NIMBLE_IPSS_SERVICE is not set
 
+# Enable live voice calls with Muse (tap talk = call, tap again = hang up, hold = voice note)
+CONFIG_MUSE_REALTIME_VOICE=y
+
 # Build remaining IDF/component code for size so Korean fonts + BLE relay fit 4 MiB OTA slot
 # CONFIG_COMPILER_OPTIMIZATION_PERF is not set
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE is not set
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 
-# Disable unused LVGL examples, mono theme, and unreferenced widgets for 4 MiB OTA headroom
+# Trim NimBLE INFO logs and unused LVGL examples/themes/widgets for 4 MiB OTA headroom
+# CONFIG_BT_NIMBLE_LOG_LEVEL_INFO is not set
+CONFIG_BT_NIMBLE_LOG_LEVEL_ERROR=y
 # CONFIG_LV_BUILD_EXAMPLES is not set
 # CONFIG_LV_USE_THEME_MONO is not set
+# CONFIG_LV_USE_THEME_SIMPLE is not set
 # CONFIG_LV_USE_ANIMIMG is not set
+# CONFIG_LV_USE_ARCLABEL is not set
 # CONFIG_LV_USE_CALENDAR is not set
 # CONFIG_LV_USE_CHART is not set
+# CONFIG_LV_USE_CHECKBOX is not set
 # CONFIG_LV_USE_DROPDOWN is not set
+# CONFIG_LV_USE_GRID is not set
+# CONFIG_LV_USE_IMAGEBUTTON is not set
 # CONFIG_LV_USE_LED is not set
+# CONFIG_LV_USE_LIST is not set
 # CONFIG_LV_USE_MENU is not set
 # CONFIG_LV_USE_MSGBOX is not set
 # CONFIG_LV_USE_ROLLER is not set
+# CONFIG_LV_USE_SCALE is not set
 # CONFIG_LV_USE_SPAN is not set
 # CONFIG_LV_USE_SPINBOX is not set
+# CONFIG_LV_USE_SPINNER is not set
 # CONFIG_LV_USE_TABLE is not set
 # CONFIG_LV_USE_TABVIEW is not set
 # CONFIG_LV_USE_WIN is not set
